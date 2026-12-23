@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>پنل سالن</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#2a1620">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/admin.css">
+  <script type="module" src="/js/admin.js"></script>
+</head>
+<body>
+  <main class="login" id="login" hidden>
+    <form class="stack" novalidate>
+      <h1>پنل سالن</h1>
+      <div class="field"><label for="password">رمز ورود</label><input id="password" name="password" type="password" autocomplete="current-password" dir="ltr"></div>
+      <p class="form-error" role="alert"></p>
+      <button class="button" type="submit">ورود</button>
+    </form>
+  </main>
+
+  <div id="panel" hidden>
+    <header class="bar">
+      <strong id="salon-name"></strong>
+      <nav id="tabs" aria-label="بخش‌های پنل"></nav>
+      <a href="/" target="_blank" rel="noopener">دیدن سایت</a>
+      <button class="text-button" type="button" id="logout">خروج</button>
+    </header>
+    <main id="view" tabindex="-1"></main>
+  </div>
+
+  <dialog id="dialog"></dialog>
+  <p class="toast" id="toast" role="status"></p>
+</body>
+</html>

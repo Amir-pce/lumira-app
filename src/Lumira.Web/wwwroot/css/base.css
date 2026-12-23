@@ -1,0 +1,72 @@
+@font-face { font-family: Vazirmatn; src: url(/fonts/Vazirmatn.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: Markazi; src: url(/fonts/markazi-text-arabic-700-normal.woff2) format("woff2"); font-weight: 700; font-display: swap; unicode-range: U+0600-06FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC; }
+@font-face { font-family: Markazi; src: url(/fonts/markazi-text-latin-700-normal.woff2) format("woff2"); font-weight: 700; font-display: swap; unicode-range: U+0000-00FF, U+2000-200B; }
+
+:root {
+  --ground: #fbf7f8;
+  --paper: #fff;
+  --ink: #2a1620;
+  --soft: #6f5963;
+  --line: #e6dadf;
+  --pomegranate: #a3123a;
+  --pomegranate-deep: #820c2c;
+  --pistachio: #dce7c3;
+  --pistachio-deep: #c5d6a0;
+  --leaf: #40561c;
+  color-scheme: light;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 400 1rem/1.8 Vazirmatn, Tahoma, sans-serif; }
+h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+h1, h2 { font-family: Markazi, Vazirmatn, serif; font-weight: 700; line-height: 1.1; text-wrap: balance; }
+h3 { font-size: 1.05rem; }
+a { color: inherit; text-underline-offset: .3em; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: progress; opacity: .6; }
+:focus-visible { outline: 3px solid var(--pomegranate); outline-offset: 2px; }
+.ltr { direction: ltr; unicode-bidi: isolate; }
+
+.button { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: .35rem 1.35rem; border: 1px solid var(--pomegranate); border-radius: 4px; background: var(--pomegranate); color: #fff; font-weight: 600; text-decoration: none; }
+.button:hover { background: var(--pomegranate-deep); }
+.button.quiet { background: transparent; border-color: var(--line); color: var(--ink); }
+.button.quiet:hover { border-color: var(--ink); }
+.button.small { min-height: 38px; padding: .1rem .85rem; font-size: .9rem; }
+.text-button { padding: .4rem 0; border: 0; background: none; color: var(--pomegranate); font-weight: 600; text-decoration: underline; text-underline-offset: .35em; }
+
+.field { display: grid; gap: .3rem; align-content: start; }
+.field > label, .field > .label { font-size: .9rem; font-weight: 600; }
+.field small { color: var(--soft); font-size: .82rem; line-height: 1.6; }
+.field input, .field select, .field textarea, .date-button { width: 100%; min-height: 46px; padding: .45rem .8rem; border: 1px solid #b9a5ae; border-radius: 4px; background: var(--paper); text-align: start; }
+.field textarea { min-height: 84px; resize: vertical; }
+.field input[dir=ltr] { text-align: left; }
+.form-error { min-height: 1.6em; color: var(--pomegranate); font-weight: 600; font-size: .92rem; }
+.trap { position: absolute; inset-inline-start: -9999px; }
+
+date-field { position: relative; display: block; }
+.date-panel { position: absolute; z-index: 5; inset-block-start: calc(100% + 4px); inset-inline-start: 0; width: min(310px, 82vw); padding: .75rem; border: 1px solid var(--ink); border-radius: 4px; background: var(--paper); }
+.date-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: .5rem; font-size: .88rem; }
+.date-head button { border: 0; background: none; color: var(--pomegranate); padding: .3rem; }
+.date-grid { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: .92rem; }
+.date-grid span { color: var(--soft); }
+.date-grid button { min-height: 38px; border: 0; border-radius: 3px; background: none; padding: 0; }
+.date-grid button:hover { background: var(--pistachio); }
+.date-grid button[aria-pressed=true] { background: var(--pomegranate); color: #fff; }
+
+dialog { width: min(520px, calc(100vw - 1.5rem)); max-height: calc(100dvh - 1.5rem); padding: clamp(1.1rem, 4vw, 1.9rem); border: 0; border-radius: 6px; background: var(--paper); color: var(--ink); overflow: auto; }
+dialog::backdrop { background: rgb(42 22 32 / .6); }
+dialog h2 { font-size: 2.1rem; margin-bottom: .5rem; }
+[tabindex="-1"]:focus { outline: 0; } /* focused by script, only so screen readers start there */
+@media (max-width: 860px) {
+  .date-panel { position: fixed; inset: auto 1rem 1rem; width: auto; translate: none !important; box-shadow: 0 0 0 100vmax rgb(42 22 32 / .6); }
+  .date-grid button { min-height: 44px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] { animation: open .18s ease-out; }
+  @keyframes open { from { opacity: 0; transform: translateY(10px); } }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
