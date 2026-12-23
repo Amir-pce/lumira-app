@@ -10,8 +10,19 @@ public static class Seed
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDb>();
+        // Samples go in once, together with the table. A salon that deletes them does not get them back.
+        var addSamples = (await db.Database.GetPendingMigrationsAsync()).Any(m => m.EndsWith("_Photos"));
         await db.Database.MigrateAsync();
-        if (await db.Salons.AnyAsync()) return;
+        if (!await db.Salons.AnyAsync()) await AddSalonAsync(db, config);
+        if (addSamples)
+        {
+            db.Photos.AddRange(SamplePhotos.For(await db.Services.AsNoTracking().OrderBy(s => s.SortOrder).ToListAsync()));
+            await db.SaveChangesAsync();
+        }
+    }
+
+    private static async Task AddSalonAsync(AppDb db, IConfiguration config)
+    {
 
         var password = config["Admin:Password"];
         if (string.IsNullOrWhiteSpace(password) || password.Length < 8)
@@ -21,6 +32,7 @@ public static class Seed
         var salon = new Salon
         {
             Name = "لومیرا",
+            LatinName = "Lumira",
             Phone = "02100000000",
             Address = "نشانی سالن را از پنل، بخش تنظیمات وارد کنید"
         };

@@ -23,6 +23,7 @@ public class SalonApp : WebApplicationFactory<Program>
         ?? $"Server=localhost;Database={Database};Trusted_Connection=True;TrustServerCertificate=True";
 
     public DateOnly Saturday { get; }
+    public string Photos { get; } = Directory.CreateTempSubdirectory("lumira-photos-").FullName;
     private readonly StoppedClock clock;
 
     public SalonApp()
@@ -42,6 +43,7 @@ public class SalonApp : WebApplicationFactory<Program>
     {
         web.UseSetting("ConnectionStrings:Default", Connection);
         web.UseSetting("Admin:Password", Password);
+        web.UseSetting("Photos:Folder", Photos);
         web.UseSetting("RateLimits:booking", "10000");
         web.UseSetting("RateLimits:login", "10000");
         web.ConfigureTestServices(s => s.AddSingleton<TimeProvider>(clock));
@@ -54,11 +56,21 @@ public class SalonApp : WebApplicationFactory<Program>
         return client;
     }
 
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (disposing && Directory.Exists(Photos)) Directory.Delete(Photos, recursive: true);
+    }
+
     private class StoppedClock(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now.ToUniversalTime();
     }
 }
+
+/// <summary>There is one test database, so the classes that use it share one application and take turns.</summary>
+[CollectionDefinition("salon")]
+public class SalonCollection : ICollectionFixture<SalonApp>;
 
 public static class Http
 {

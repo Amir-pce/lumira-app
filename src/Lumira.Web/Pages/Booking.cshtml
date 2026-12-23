@@ -1,0 +1,66 @@
+@page
+@model SitePage
+@{
+    var site = Model.Site;
+    ViewData["Title"] = $"رزرو آنلاین نوبت، {site.Title}";
+    ViewData["Description"] = "ساعت‌های خالی را روی تقویم ببینید و نوبت خود را آنلاین ثبت کنید.";
+    ViewData["Body"] = "booking";
+}
+@section Head {
+  <script type="module" src="/js/booking.js" asp-append-version="true"></script>
+}
+<header class="page-head plain mist">
+  <div>
+    <p class="crumbs"><a href="/">خانه</a><i></i><span>رزرو نوبت</span></p>
+    <p class="eyebrow" lang="en" aria-hidden="true">Book online</p>
+    <h1>کِی وقت دارید؟</h1>
+    <p class="lead">هر ساعتی که اینجا می‌بینید همین حالا خالی است. یکی را بزنید تا به نام شما شود.</p>
+  </div>
+</header>
+<div class="sheet">
+<section class="diary" id="book" aria-label="رزرو نوبت">
+  <form class="choose" id="choose">
+    <h2 id="service-label">خدمت</h2>
+    <div class="options" role="radiogroup" aria-labelledby="service-label" id="services"></div>
+    <h2 id="person-label">با چه کسی</h2>
+    <div class="options" role="radiogroup" aria-labelledby="person-label" id="people"></div>
+  </form>
+  <div class="board">
+    <div class="board-head">
+      <h2 id="range" aria-live="polite"></h2>
+      <button class="button quiet small" type="button" id="earlier">هفته‌ی قبل</button>
+      <button class="button quiet small" type="button" id="later">هفته‌ی بعد</button>
+    </div>
+    <p class="notice" id="notice" role="alert" hidden></p>
+    <div class="week" id="week" aria-busy="true"></div>
+    <noscript>برای دیدن ساعت‌های خالی، جاوااسکریپت مرورگر را روشن کنید یا با سالن تماس بگیرید.</noscript>
+  </div>
+</section>
+<section class="ask" aria-labelledby="after-title">
+  <div>
+    <p class="ghost" lang="en" aria-hidden="true">FAQ</p>
+    <p class="eyebrow" lang="en" aria-hidden="true">Questions</p>
+    <h2 id="after-title">پیش از <em>رزرو</em></h2>
+  </div>
+  <partial name="_Faq" />
+</section>
+</div>
+
+<dialog id="details" aria-labelledby="details-title">
+  <form id="details-form" novalidate>
+    <h2 id="details-title">ثبت نوبت</h2>
+    <div class="summary" id="details-summary"></div>
+    <div class="stack">
+      <div class="field"><label for="name">نام و نام خانوادگی</label><input id="name" name="name" autocomplete="name" maxlength="80"></div>
+      <div class="field"><label for="phone">موبایل</label><input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" maxlength="20" placeholder="09123456789"><small>سالن برای هماهنگی با همین شماره تماس می‌گیرد.</small></div>
+      <div class="field"><label for="note">توضیح برای سالن (اختیاری)</label><textarea id="note" name="note" maxlength="500"></textarea></div>
+      <div class="trap" aria-hidden="true"><label for="website">این خانه را خالی بگذارید</label><input id="website" name="website" tabindex="-1" autocomplete="off"></div>
+      <p class="form-error" role="alert"></p>
+      <div class="actions">
+        <button class="button" type="submit">ثبت نوبت</button>
+        <button class="button quiet" type="button" data-close>انتخاب ساعت دیگر</button>
+      </div>
+    </div>
+  </form>
+  <div id="receipt" hidden></div>
+</dialog>

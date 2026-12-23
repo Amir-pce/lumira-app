@@ -77,6 +77,7 @@ namespace Lumira.Web.Data.Migrations
                         .HasColumnType("datetime2(0)");
 
                     b.Property<int>("Status")
+                        .IsConcurrencyToken()
                         .HasColumnType("int");
 
                     b.HasKey("Id");
@@ -130,6 +131,72 @@ namespace Lumira.Web.Data.Migrations
                     b.ToTable("Closures");
                 });
 
+            modelBuilder.Entity("Lumira.Web.Data.Photo", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Credit")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("CreditUrl")
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
+                    b.Property<string>("Ext")
+                        .IsRequired()
+                        .HasMaxLength(5)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(5)");
+
+                    b.Property<int>("Height")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsVisible")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Place")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<int?>("ServiceId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("SpecialistId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Src")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(120)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<int>("Width")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ServiceId");
+
+                    b.HasIndex("SpecialistId");
+
+                    b.ToTable("Photos");
+                });
+
             modelBuilder.Entity("Lumira.Web.Data.Salon", b =>
                 {
                     b.Property<int>("Id")
@@ -137,6 +204,10 @@ namespace Lumira.Web.Data.Migrations
                         .HasColumnType("int");
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("About")
+                        .HasMaxLength(1500)
+                        .HasColumnType("nvarchar(1500)");
 
                     b.Property<string>("Address")
                         .IsRequired()
@@ -161,6 +232,15 @@ namespace Lumira.Web.Data.Migrations
                         .HasMaxLength(60)
                         .HasColumnType("nvarchar(60)");
 
+                    b.Property<string>("LatinName")
+                        .HasMaxLength(24)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(24)");
+
+                    b.Property<string>("MapUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<int>("MinNoticeMinutes")
                         .HasColumnType("int");
 
@@ -176,6 +256,11 @@ namespace Lumira.Web.Data.Migrations
 
                     b.Property<int>("SlotStepMinutes")
                         .HasColumnType("int");
+
+                    b.Property<string>("WhatsApp")
+                        .HasMaxLength(11)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(11)");
 
                     b.HasKey("Id");
 
@@ -316,6 +401,23 @@ namespace Lumira.Web.Data.Migrations
                     b.HasOne("Lumira.Web.Data.Specialist", "Specialist")
                         .WithMany()
                         .HasForeignKey("SpecialistId");
+
+                    b.Navigation("Specialist");
+                });
+
+            modelBuilder.Entity("Lumira.Web.Data.Photo", b =>
+                {
+                    b.HasOne("Lumira.Web.Data.Service", "Service")
+                        .WithMany()
+                        .HasForeignKey("ServiceId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Lumira.Web.Data.Specialist", "Specialist")
+                        .WithMany()
+                        .HasForeignKey("SpecialistId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Service");
 
                     b.Navigation("Specialist");
                 });

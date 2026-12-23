@@ -1,0 +1,63 @@
+@page
+@model SitePage
+@{
+    var site = Model.Site;
+    ViewData["Title"] = $"نمونه‌کارهای {site.Title}";
+    ViewData["Description"] = "نمونه‌کارهای مو، میکاپ، ناخن و پوست، با قیمت هر کدام و رزرو همان خدمت.";
+    var categories = site.Gallery.Select(p => p.Service?.Category).OfType<string>().Distinct().ToList();
+    var chosen = categories.Find(c => c == Request.Query["category"]);
+    var photos = site.Gallery.Where(p => chosen is null || p.Service?.Category == chosen).ToList();
+}
+@section Head {
+  <script type="module" src="/js/gallery.js" asp-append-version="true"></script>
+}
+<header class="page-head plain mist">
+  <div>
+    <p class="crumbs"><a href="/">خانه</a><i></i><span>نمونه‌کارها</span></p>
+    <p class="eyebrow" lang="en" aria-hidden="true">Portfolio</p>
+    <h1>نمونه‌کارهای <em>@site.Salon.Name</em></h1>
+    <p class="lead">هر عکس قیمت دارد. روی آن بزنید تا بزرگ شود، و اگر پسندیدید همان را رزرو کنید.</p>
+    <p class="actions"><a class="button" href="/booking">رزرو نوبت<icon name="arrow" /></a>@if (site.InstagramLink is not null){<a class="button quiet" href="@site.InstagramLink" target="_blank" rel="noopener">اینستاگرام<icon name="insta" /></a>}</p>
+  </div>
+</header>
+<div class="sheet">
+  @if (categories.Count > 1)
+  {
+    <nav class="chips" aria-label="دسته‌ها">
+      <a class="chip" href="/gallery" aria-current="@(chosen is null ? "true" : null)"><span>همه</span></a>
+      @foreach (var c in categories)
+      {
+        <a class="chip" href="/gallery?category=@Uri.EscapeDataString(c)" aria-current="@(c == chosen ? "true" : null)"><span>@c</span></a>
+      }
+    </nav>
+  }
+<ul class="wall">
+  @foreach (var (photo, i) in photos.Select((p, i) => (p, i)))
+  {
+    <li>
+      <a class="view" href="@photo.Large" data-title="@photo.Title" data-service="@(photo.Service is { } s0 ? $"{s0.Name}، {Fa.Price(s0.PriceToman)}، {Fa.Duration(s0.DurationMinutes)}" : null)" data-book="@(photo.Service is { } s1 ? $"/booking?service={s1.Id}" : null)">
+        <picture-of photo="photo" sizes="(max-width: 860px) 46vw, 20vw" eager="i < 2" />
+      </a>
+      <p><b>@photo.Title</b>
+        @if (photo.Service is { } s)
+        {
+          <span class="tags"><span>@s.Name</span><span>@Fa.Price(s.PriceToman)</span></span><a class="round" href="/booking?service=@s.Id" aria-label="رزرو @s.Name"><icon name="calendar" /></a>
+        }
+      </p>
+    </li>
+  }
+</ul>
+@if (photos.Count == 0)
+{
+  <p class="nothing">عکس‌ها به‌زودی اینجا می‌آیند. تا آن موقع <a href="/services">خدمات و قیمت‌ها</a> را ببینید.</p>
+}
+</div>
+<dialog class="viewer" id="viewer" aria-label="نمای بزرگ عکس">
+  <img alt="">
+  <div>
+    <h2></h2>
+    <p></p>
+    <p class="actions"><a class="button">همین را رزرو کن</a></p>
+    <p class="actions"><button class="button quiet small" type="button" data-step="-1">قبلی</button><button class="button quiet small" type="button" data-step="1">بعدی</button><button class="button quiet small" type="button" data-close>بستن</button></p>
+  </div>
+</dialog>

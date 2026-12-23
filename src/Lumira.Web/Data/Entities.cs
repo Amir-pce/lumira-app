@@ -5,9 +5,17 @@ public class Salon
 {
     public int Id { get; set; }
     public string Name { get; set; } = "";
+
+    /// <summary>The name in Latin letters, set large on the site. Without it the Persian name stands there.</summary>
+    public string? LatinName { get; set; }
     public string Phone { get; set; } = "";
     public string Address { get; set; } = "";
     public string? Instagram { get; set; }
+
+    /// <summary>Mobile number with WhatsApp, as 09xxxxxxxxx.</summary>
+    public string? WhatsApp { get; set; }
+    public string? MapUrl { get; set; }
+    public string? About { get; set; }
 
     /// <summary>Distance between offered start times, in minutes.</summary>
     public int SlotStepMinutes { get; set; } = 30;
@@ -63,6 +71,33 @@ public class Closure
     public DateTime StartsAt { get; set; }
     public DateTime EndsAt { get; set; }
     public string? Reason { get; set; }
+}
+
+public enum PhotoPlace { Gallery, Hero, Detail, Bride, Team, Room }
+
+/// <summary>A picture on the site. Two files belong to it: {Src}-l.{Ext} and {Src}-s.{Ext}.</summary>
+public class Photo
+{
+    public int Id { get; set; }
+    public PhotoPlace Place { get; set; }
+    public string Src { get; set; } = "";
+    public string Ext { get; set; } = "jpg";
+    public int Width { get; set; }
+    public int Height { get; set; }
+    public string Title { get; set; } = "";
+    public int? ServiceId { get; set; }
+    public Service? Service { get; set; }
+    public int? SpecialistId { get; set; }
+    public Specialist? Specialist { get; set; }
+    public int SortOrder { get; set; }
+    public bool IsVisible { get; set; } = true;
+
+    /// <summary>Who took it, when it is not the salon's own. Printed at the foot of the page.</summary>
+    public string? Credit { get; set; }
+    public string? CreditUrl { get; set; }
+
+    public string Large => $"{Src}-l.{Ext}";
+    public string Small => $"{Src}-s.{Ext}";
 }
 
 public enum AppointmentStatus { Pending, Confirmed, Done, NoShow, Cancelled }

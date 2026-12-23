@@ -1,0 +1,41 @@
+@inject SiteData Site
+@{
+    var salon = Site.Salon;
+    var open = Site.OpenToday;
+}
+<div class="reach-card">
+  <div>
+    <p class="eyebrow" lang="en" aria-hidden="true">Contact</p>
+    <h2 id="reach-title">رزرو نوبت و <em>تماس</em></h2>
+    <a class="big-phone ltr" href="tel:@Site.Dial">@Fa.Digits(salon.Phone)</a>
+    <ul class="reach-list">
+      <li><i><icon name="clock" /></i><span><small>ساعت کاری امروز</small>@(open is { } o ? $"{Fa.Hour(o.Open)} تا {Fa.Hour(o.Close)}" : "تعطیل")</span></li>
+      <li><i><icon name="pin" /></i><span><small>نشانی</small>@salon.Address</span></li>
+      @if (Site.InstagramLink is not null)
+      {
+        <li><i><icon name="insta" /></i><span><small>اینستاگرام</small><a class="ltr" href="@Site.InstagramLink" target="_blank" rel="noopener">@salon.Instagram</a></span></li>
+      }
+    </ul>
+    <p class="actions">
+      <a class="button" href="/booking">رزرو آنلاین نوبت<icon name="arrow" /></a>
+      @if (Site.WhatsAppLink is not null)
+      {
+        <a class="button quiet" href="@Site.WhatsAppLink" target="_blank" rel="noopener">گفت‌وگو در واتساپ<icon name="chat" /></a>
+      }
+      @if (salon.MapUrl is not null)
+      {
+        <a class="button quiet" href="@salon.MapUrl" target="_blank" rel="noopener">مسیریابی<icon name="pin" /></a>
+      }
+    </p>
+  </div>
+  <div class="week-hours">
+    <h3>ساعت کار هفته</h3>
+    <dl>
+      @foreach (var day in Fa.Week)
+      {
+        var hours = day == Site.Today.DayOfWeek ? open : Site.OpenOn(day);
+        <div class="@(hours is null ? "off" : null) @(day == Site.Today.DayOfWeek ? "today" : null)"><dt>@Fa.Weekday(day)</dt><dd>@(hours is { } h ? $"{Fa.Hour(h.Open)} تا {Fa.Hour(h.Close)}" : "تعطیل")</dd></div>
+      }
+    </dl>
+  </div>
+</div>

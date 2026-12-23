@@ -9,6 +9,7 @@ public record BookingDraft(
 
 public record FreeSlot(string Time, List<int> SpecialistIds);
 public record FreeDay(DateOnly Date, List<FreeSlot> Slots);
+public record NextFree(int ServiceId, DateTime StartsAt);
 
 public class BookingService(AppDb db, SalonClock clock)
 {
@@ -43,6 +44,27 @@ public class BookingService(AppDb db, SalonClock clock)
             days.Add(new(day, [.. byTime.Select(s => new FreeSlot(s.Key.ToString("HH:mm"), s.Value))]));
         }
         return days;
+    }
+
+    /// <summary>For each specialist, the first moment they could take someone for their shortest service.</summary>
+    public async Task<Dictionary<int, NextFree>> NextPerPersonAsync(IEnumerable<Specialist> team, Salon salon, CancellationToken ct)
+    {
+        var from = clock.Today;
+        var to = from.AddDays(salon.DaysAhead);
+        var taken = await TakenAsync(from.ToDateTime(default), to.AddDays(1).ToDateTime(default), null, ct);
+        var earliest = clock.Now.AddMinutes(salon.MinNoticeMinutes);
+        var next = new Dictionary<int, NextFree>();
+        foreach (var person in team)
+        {
+            if (person.Services.Where(s => s.IsActive).MinBy(s => s.DurationMinutes) is not { } service) continue;
+            for (var day = from; day <= to; day = day.AddDays(1))
+                if (FreeFor(person, day, service.DurationMinutes, salon.SlotStepMinutes, taken, earliest) is [var time, ..])
+                {
+                    next[person.Id] = new(service.Id, day.ToDateTime(time));
+                    break;
+                }
+        }
+        return next;
     }
 
     private static List<TimeOnly> FreeFor(
@@ -80,11 +102,12 @@ public class BookingService(AppDb db, SalonClock clock)
         var salon = await db.Salons.AsNoTracking().SingleAsync(ct);
         var service = await ActiveServiceAsync(draft.ServiceId, ct);
         var candidates = Candidates(service, draft.SpecialistId);
-        var startsAt = ToMinute(draft.StartsAt);
+        var startsAt = Start(draft.StartsAt);
         var slot = new Span(startsAt, startsAt.AddMinutes(service.DurationMinutes));
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        await LockDayAsync(startsAt, ct);
+        if (online) await LockAsync($"phone:{phone}", ct); // or the limit below could be passed by asking for many days at once
+        await LockDaysAsync(slot, ct);
 
         var now = clock.Now;
         if (online && await db.Appointments.CountAsync(a => a.Phone == phone && a.StartsAt > now &&
@@ -92,7 +115,7 @@ public class BookingService(AppDb db, SalonClock clock)
             throw new UserError("با این شماره سه نوبت باز دارید. برای نوبت بیشتر با سالن تماس بگیرید.", 409);
 
         var day = DateOnly.FromDateTime(startsAt);
-        var taken = await TakenAsync(day.ToDateTime(default), day.AddDays(1).ToDateTime(default), null, ct);
+        var taken = await TakenAsync(startsAt.Date, LastMidnight(slot), null, ct);
         bool IsFree(Specialist p) => online
             ? day <= clock.Today.AddDays(salon.DaysAhead) &&
               FreeFor(p, day, service.DurationMinutes, salon.SlotStepMinutes, taken, now.AddMinutes(salon.MinNoticeMinutes))
@@ -134,13 +157,13 @@ public class BookingService(AppDb db, SalonClock clock)
     /// <summary>Moves a booking, keeping its length. Also used to re-check the slot of a revived one.</summary>
     public async Task MoveAsync(Appointment appointment, DateTime startsAt, int specialistId, CancellationToken ct)
     {
-        startsAt = ToMinute(startsAt);
+        startsAt = Start(startsAt);
         var slot = new Span(startsAt, startsAt + (appointment.EndsAt - appointment.StartsAt));
         if (!await db.Specialists.AnyAsync(s => s.Id == specialistId, ct)) throw new UserError("متخصص پیدا نشد.", 404);
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        await LockDayAsync(startsAt, ct);
-        var taken = await TakenAsync(startsAt.Date, startsAt.Date.AddDays(1), appointment.Id, ct);
+        await LockDaysAsync(slot, ct);
+        var taken = await TakenAsync(startsAt.Date, LastMidnight(slot), appointment.Id, ct);
         if (taken[specialistId].Concat(taken[null]).Any(slot.Overlaps))
             throw new UserError("این بازه با نوبت یا تعطیلی دیگری تداخل دارد.", 409);
         (appointment.StartsAt, appointment.EndsAt, appointment.SpecialistId) = (slot.Start, slot.End, specialistId);
@@ -180,13 +203,21 @@ public class BookingService(AppDb db, SalonClock clock)
     /// has to be one step, so bookings for a day go through one at a time. The lock is released
     /// with the transaction.
     /// </summary>
-    private Task LockDayAsync(DateTime day, CancellationToken ct)
+    private async Task LockDaysAsync(Span slot, CancellationToken ct)
     {
-        var resource = $"lumira:{day:yyyyMMdd}";
+        // A late booking can run into the next day. Always in date order, so two never wait for each other.
+        for (var day = slot.Start.Date; day < LastMidnight(slot); day = day.AddDays(1)) await LockAsync($"{day:yyyyMMdd}", ct);
+    }
+
+    private static DateTime LastMidnight(Span slot) => slot.End.Date == slot.End ? slot.End : slot.End.Date.AddDays(1);
+
+    private Task LockAsync(string what, CancellationToken ct)
+    {
+        var resource = $"lumira:{what}";
         return db.Database.ExecuteSqlInterpolatedAsync($"""
             DECLARE @result int;
             EXEC @result = sp_getapplock @Resource = {resource}, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000;
-            IF @result < 0 THROW 50000, 'Could not lock the day for booking.', 1;
+            IF @result < 0 THROW 50000, 'Could not take the booking lock.', 1;
             """, ct);
     }
 
@@ -210,11 +241,14 @@ public class BookingService(AppDb db, SalonClock clock)
         }
     }
 
-    private static DateTime ToMinute(DateTime t) => new(t.Year, t.Month, t.Day, t.Hour, t.Minute, 0);
+    /// <summary>A start time to the minute, no further off than anyone plans.</summary>
+    private DateTime Start(DateTime t) => t <= clock.Now.AddYears(2)
+        ? new(t.Year, t.Month, t.Day, t.Hour, t.Minute, 0)
+        : throw new UserError("این تاریخ خیلی دور است.");
 
     private static string? Clean(string? value, int max)
     {
-        value = value?.Trim();
-        return string.IsNullOrEmpty(value) ? null : value.Length > max ? value[..max] : value;
+        value = Persian.Letters(value ?? "").Trim();
+        return value.Length == 0 ? null : value.Length > max ? value[..max] : value;
     }
 }

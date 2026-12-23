@@ -1,0 +1,14 @@
+@page "/not-found"
+@model SitePage
+@{ ViewData["Title"] = $"این صفحه پیدا نشد، {Model.Site.Salon.Name}"; }
+@section Head {
+  <meta name="robots" content="noindex">
+}
+<header class="page-head plain lost mist">
+  <div>
+    <p class="ghost" aria-hidden="true">404</p>
+    <h1>این صفحه <em>پیدا نشد</em></h1>
+    <p class="lead">شاید نشانی عوض شده باشد. از اینجا ادامه دهید.</p>
+    <p class="actions"><a class="button" href="/booking">رزرو نوبت<icon name="arrow" /></a><a class="button quiet" href="/">صفحه‌ی اول<icon name="home" /></a></p>
+  </div>
+</header>

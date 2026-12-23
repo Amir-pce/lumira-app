@@ -1,0 +1,182 @@
+@inject SiteData Site
+@{
+    var salon = Site.Salon;
+    var title = ViewData["Title"] as string ?? $"{Site.Title}";
+    var description = ViewData["Description"] as string ?? $"نمونه‌کار، قیمت و ساعت‌های خالی {Site.Title}، و رزرو آنلاین نوبت.";
+    var origin = $"{Context.Request.Scheme}://{Context.Request.Host}";
+    var here = Context.Request.Path.Value!.TrimEnd('/');
+    var hero = Site.At(PhotoPlace.Hero);
+    string? Current(string path) => here == path ? "page" : null;
+    var credits = Site.Photos.Where(p => p.Credit is not null).DistinctBy(p => p.Credit).ToList();
+    var latin = salon.LatinName ?? salon.Name;
+    var today = Site.OpenToday is { } o ? $"امروز {Fa.Hour(o.Open)} تا {Fa.Hour(o.Close)}" : "امروز تعطیل";
+    (string Path, string Name, string Latin, string Icon)[] pages =
+    [
+        ("", "خانه", "Home", "home"), ("/services", "خدمات", "Services", "sparkles"), ("/gallery", "نمونه‌کارها", "Portfolio", "image"),
+        ("/about", "درباره‌ی ما", "About", "user"), ("/my-booking", "نوبت من", "My visit", "calendar"), ("/contact", "تماس", "Contact", "phone")
+    ];
+}
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>@title</title>
+  <meta name="description" content="@description">
+  <meta name="theme-color" content="#fbf7f3">
+  <link rel="canonical" href="@(origin + (here.Length == 0 ? "/" : here))">
+  <meta property="og:title" content="@title">
+  <meta property="og:description" content="@description">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="fa_IR">
+  @if (hero is not null)
+  {
+    <meta property="og:image" content="@(origin + hero.Large)">
+  }
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/estedad-arabic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/italiana.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/css/base.css" asp-append-version="true">
+  <link rel="stylesheet" href="/css/site.css" asp-append-version="true">
+  <script type="module" src="/js/site.js" asp-append-version="true"></script>
+  @await RenderSectionAsync("Head", required: false)
+</head>
+<body class="@ViewData["Body"]" id="top">
+  <a class="skip" href="#main">رفتن به محتوای صفحه</a>
+  <header class="top">
+    <a class="brand" href="/" aria-label="@salon.Name، صفحه‌ی اول"><icon name="emblem" /><span><b>@salon.Name</b><small lang="en">@(salon.LatinName ?? "Beauty salon")</small></span></a>
+    <nav aria-label="بخش‌های سایت">
+      @foreach (var p in pages)
+      {
+        <a href="@(p.Path + (p.Path.Length == 0 ? "/" : null))" aria-current="@Current(p.Path)">@p.Name<small lang="en" aria-hidden="true">@p.Latin</small></a>
+      }
+    </nav>
+    <p class="top-call"><a class="ltr" href="tel:@Site.Dial">@Fa.Digits(salon.Phone)</a><small>@today</small></p>
+    <a class="button" href="/booking" aria-current="@Current("/booking")">رزرو نوبت<icon name="arrow" /></a>
+    <a class="round top-phone" href="tel:@Site.Dial" aria-label="تماس با سالن"><icon name="phone" /></a>
+    <button class="round dark top-menu" type="button" popovertarget="menu" aria-label="فهرست سایت"><icon name="menu" /></button>
+  </header>
+  <nav class="sheet-menu" id="menu" popover aria-label="همه‌ی بخش‌های سایت">
+    @foreach (var p in pages)
+    {
+      <a href="@(p.Path + (p.Path.Length == 0 ? "/" : null))" aria-current="@Current(p.Path)"><icon name="@p.Icon" />@p.Name<small lang="en" aria-hidden="true">@p.Latin</small></a>
+    }
+    <a class="button" href="/booking">رزرو نوبت<icon name="arrow" /></a>
+    <p><a class="ltr" href="tel:@Site.Dial">@Fa.Digits(salon.Phone)</a>، @today</p>
+  </nav>
+
+  <aside class="dock" aria-label="دسترسی سریع">
+    <a class="go" href="/booking"><icon name="calendar" />رزرو</a>
+    @if (Site.WhatsAppLink is not null)
+    {
+      <a href="@Site.WhatsAppLink" target="_blank" rel="noopener"><icon name="chat" />واتساپ</a>
+    }
+    <a href="tel:@Site.Dial"><icon name="phone" />تماس</a>
+    @if (Site.InstagramLink is not null)
+    {
+      <a href="@Site.InstagramLink" target="_blank" rel="noopener" aria-label="اینستاگرام"><icon name="insta" /></a>
+    }
+    <a href="#top" aria-label="بالای صفحه"><icon name="up" /></a>
+  </aside>
+
+  <main id="main">
+    @RenderBody()
+  </main>
+
+  <footer class="foot">
+    <div class="foot-top">
+      <div>
+        <p class="eyebrow" lang="en" aria-hidden="true">Book your visit</p>
+        <h2>ساعتتان را همین حالا بگیرید</h2>
+        <p class="actions">
+          <a class="button dark" href="/booking">رزرو آنلاین نوبت<icon name="arrow" /></a>
+          @if (Site.WhatsAppLink is not null)
+          {
+            <a class="button quiet" href="@Site.WhatsAppLink" target="_blank" rel="noopener">گفت‌وگو در واتساپ<icon name="chat" /></a>
+          }
+          else
+          {
+            <a class="button quiet" href="tel:@Site.Dial">تماس با سالن<icon name="phone" /></a>
+          }
+        </p>
+      </div>
+      <p class="wordmark" style="--letters:@latin.Length" aria-hidden="true">@latin</p>
+    </div>
+    <div class="foot-cards">
+      <div class="foot-brand">
+        <p class="brand"><icon name="emblem" /><span><b>@salon.Name</b><small lang="en">@(salon.LatinName ?? "Beauty salon")</small></span></p>
+        <p>@Site.Title؛ @(Site.Services.Count > 0 ? string.Join("، ", Site.Categories) + "، " : null)با قیمت روشن و نوبت آنلاین.</p>
+        <p class="rounds">
+          <a class="round" href="tel:@Site.Dial" aria-label="تماس تلفنی"><icon name="phone" /></a>
+          @if (Site.WhatsAppLink is not null)
+          {
+            <a class="round" href="@Site.WhatsAppLink" target="_blank" rel="noopener" aria-label="واتساپ"><icon name="chat" /></a>
+          }
+          @if (Site.InstagramLink is not null)
+          {
+            <a class="round" href="@Site.InstagramLink" target="_blank" rel="noopener" aria-label="اینستاگرام"><icon name="insta" /></a>
+          }
+        </p>
+      </div>
+      <div class="foot-services">
+        <h2>خدمات ما</h2>
+        <ul>
+          @foreach (var s in Site.Services.Take(10))
+          {
+            <li><a href="/booking?service=@s.Id"><icon name="@IconTagHelper.For(s)" />@s.Name</a></li>
+          }
+        </ul>
+      </div>
+      <div>
+        <h2>بخش‌های سایت</h2>
+        <ul>
+          @foreach (var p in pages.Skip(1))
+          {
+            <li><a href="@p.Path"><icon name="@p.Icon" />@p.Name</a></li>
+          }
+        </ul>
+      </div>
+      <div>
+        <h2>تماس با ما</h2>
+        <ul>
+          <li><a href="tel:@Site.Dial"><icon name="phone" /><span class="ltr">@Fa.Digits(salon.Phone)</span></a></li>
+          @if (Site.InstagramLink is not null)
+          {
+            <li><a href="@Site.InstagramLink" target="_blank" rel="noopener"><icon name="insta" /><span class="ltr">@salon.Instagram</span></a></li>
+          }
+          <li><icon name="clock" />@today</li>
+          <li><icon name="pin" />@salon.Address</li>
+          @if (salon.MapUrl is not null)
+          {
+            <li><a href="@salon.MapUrl" target="_blank" rel="noopener"><icon name="arrow" />مسیریابی روی نقشه</a></li>
+          }
+        </ul>
+      </div>
+    </div>
+    <div class="foot-end">
+      <p>@Site.Title. همه‌ی حقوق محفوظ است.</p>
+      @if (credits.Count > 0)
+      {
+        <details class="credits">
+          <summary>عکس‌های نمونه از چه کسانی است</summary>
+          <p>
+            @foreach (var photo in credits)
+            {
+              <a href="@photo.CreditUrl" target="_blank" rel="noopener"><bdi>@photo.Credit</bdi></a>
+            }
+          </p>
+        </details>
+      }
+    </div>
+  </footer>
+
+  <nav class="thumb" aria-label="دسترسی سریع">
+    <a href="/" aria-current="@Current("")"><icon name="home" />خانه</a>
+    <a href="/services" aria-current="@Current("/services")"><icon name="sparkles" />خدمات</a>
+    <a class="go" href="/booking" aria-current="@Current("/booking")"><i><icon name="calendar" /></i>رزرو</a>
+    <a href="/gallery" aria-current="@Current("/gallery")"><icon name="image" />نمونه‌کار</a>
+    <a href="/contact" aria-current="@Current("/contact")"><icon name="phone" />تماس</a>
+  </nav>
+  <script type="application/ld+json">@Html.Raw(Site.JsonLd(origin))</script>
+</body>
+</html>

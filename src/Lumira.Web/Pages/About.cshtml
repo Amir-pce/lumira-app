@@ -1,0 +1,71 @@
+@page
+@model SitePage
+@{
+    var site = Model.Site;
+    var salon = site.Salon;
+    ViewData["Title"] = $"درباره‌ی {site.Title}";
+    ViewData["Description"] = $"تیم {site.Title}: " + string.Join("، ", site.Team.Select(p => $"{p.Name} ({p.Title})")) + ".";
+    var photo = site.At(PhotoPlace.Detail);
+}
+<header class="page-head mist">
+  <div>
+    <p class="crumbs"><a href="/">خانه</a><i></i><span>درباره‌ی ما</span></p>
+    <p class="eyebrow" lang="en" aria-hidden="true">About us</p>
+    <h1>درباره‌ی <em>@salon.Name</em></h1>
+    @if (salon.About is not null)
+    {
+      foreach (var part in salon.About.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+      {
+        <p class="lead">@part</p>
+      }
+    }
+    else
+    {
+      <p class="lead">در @salon.Name هر نوبت مال یک نفر است. ساعتی که می‌گیرید برای کس دیگری نوشته نمی‌شود و قیمتش از همان اول روشن است.</p>
+      <p class="lead">می‌توانید کسی را که کارش را می‌پسندید خودتان انتخاب کنید و نوبتتان را هم خودتان ببینید یا لغو کنید.</p>
+    }
+    <p class="actions"><a class="button" href="/booking">رزرو نوبت<icon name="arrow" /></a><a class="button quiet" href="/gallery">نمونه‌کارها<icon name="image" /></a></p>
+  </div>
+  @if (photo is not null)
+  {
+    <div class="arch"><figure><picture-of photo="photo" sizes="(max-width: 860px) 76vw, 30vw" eager="true" /></figure></div>
+  }
+</header>
+<div class="sheet">
+<section class="crew" aria-labelledby="crew-title">
+  <p class="ghost" lang="en" aria-hidden="true">Our team</p>
+  <p class="eyebrow" lang="en" aria-hidden="true">Our team</p>
+  <h2 id="crew-title">تیم و <em>ساعت کار</em></h2>
+  <div class="crew-cards">
+  @foreach (var person in site.Team)
+  {
+    <article>
+      <div class="person">
+        @if (site.Of(person) is { } portrait)
+        {
+          <picture-of photo="portrait" sizes="80px" />
+        }
+        else
+        {
+          <i aria-hidden="true">@person.Name[..1]</i>
+        }
+        <div><h3>@person.Name</h3><p>@person.Title</p></div>
+      </div>
+      <p class="chips">
+        @foreach (var s in site.Services.Where(s => person.Services.Any(x => x.Id == s.Id)))
+        {
+          <a class="chip" href="/booking?service=@s.Id&person=@person.Id"><span>@s.Name</span></a>
+        }
+      </p>
+      <dl>
+        @foreach (var day in Fa.Week)
+        {
+          var hours = person.Hours.Where(h => h.Day == day).OrderBy(h => h.Start).ToList();
+          <div class="@(hours.Count == 0 ? "off" : null)"><dt>@Fa.Weekday(day)</dt><dd>@(hours.Count == 0 ? "نیست" : string.Join(" و ", hours.Select(h => $"{Fa.Hour(h.Start)} تا {Fa.Hour(h.End)}")))</dd></div>
+        }
+      </dl>
+    </article>
+  }
+  </div>
+</section>
+</div>

@@ -3,7 +3,7 @@ import { $, h, fill, api, fa, price, longDate, clock, onSubmit } from './lib.js'
 const STATUS = { Pending: 'در انتظار تأیید سالن', Confirmed: 'قطعی', Done: 'انجام شده', NoShow: 'مراجعه نشده', Cancelled: 'لغو شده' };
 let salon, key;
 
-api('/salon').then(s => { salon = s; $('#salon-name').textContent = s.name; }).catch(() => {});
+api('/salon').then(s => { salon = s; }).catch(() => {});
 
 onSubmit($('#find'), async data => {
   key = { code: data.get('code'), phone: data.get('phone') };

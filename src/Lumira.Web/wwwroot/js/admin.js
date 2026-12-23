@@ -4,8 +4,28 @@ const STATUS = { Pending: 'در انتظار تأیید', Confirmed: 'قطعی',
 const view = $('#view'), dialog = $('#dialog');
 let salon, services = [], team = [], today, shownDay;
 
-const post = (path, body, method = 'POST') => api('/admin' + path, { method, body });
-const get = path => api('/admin' + path);
+async function call(path, options) {
+  try { return await api('/admin' + path, options); }
+  catch (error) {
+    // Signed out in the middle of the day, or from another device.
+    if (error.status === 401 && path !== '/login' && !$('#panel').hidden) {
+      showLogin();
+      $('#login .form-error').textContent = 'زمان ورودتان تمام شده است. دوباره وارد شوید.';
+    }
+    throw error;
+  }
+}
+const post = (path, body, method = 'POST') => call(path, { method, body });
+const get = path => call(path);
+
+// Every change of view is a new turn. What a slow line brings for an earlier view is thrown away.
+let turn = 0;
+class Stale extends Error {}
+async function load(path) {
+  const mine = turn;
+  try { return await get(path); }
+  finally { if (mine !== turn) throw new Stale(); }
+}
 const minutes = time => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 const timeOf = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
@@ -55,7 +75,7 @@ function openForm({ title, body, save, submit, wide }) {
 
 async function dayView(day = shownDay ?? today) {
   shownDay = day;
-  const [data, summary] = await Promise.all([get(`/day/${day}`), get('/summary')]);
+  const [data, summary] = await Promise.all([load(`/day/${day}`), load('/summary')]);
   today = summary.today;
   setPending(summary.pending);
 
@@ -122,13 +142,14 @@ function row(a) {
 async function setStatus(a, status, button) {
   if (button) button.disabled = true;
   try {
-    await post(`/appointments/${a.id}`, { status }, 'PATCH');
+    await post(`/appointments/${a.id}`, { status, seen: a.status }, 'PATCH');
     toast(`${a.customerName}: ${STATUS[status]}`);
     await refresh();
     // After confirming or cancelling, the customer has to be told: offer the message straight away.
     if (status === 'Confirmed' || status === 'Cancelled') openAppointment({ ...a, status });
     else dialog.close();
   } catch (error) {
+    if (error.status === 409) await refresh(); // the screen was behind
     if (dialog.open) $('.form-error', dialog).textContent = error.message; else toast(error.message);
     if (button) button.disabled = false;
   }
@@ -144,7 +165,7 @@ function smsText(a) {
 function openAppointment(a) {
   const message = smsText(a);
   const changes = {
-    Pending: [['Confirmed', 'تأیید نوبت'], ['Cancelled', 'لغو نوبت']],
+    Pending: [['Confirmed', 'تأیید نوبت'], ...(a.startsAt.slice(0, 10) <= today ? [['Done', 'انجام شد'], ['NoShow', 'نیامد']] : []), ['Cancelled', 'لغو نوبت']],
     Confirmed: [['Done', 'انجام شد'], ['NoShow', 'نیامد'], ['Cancelled', 'لغو نوبت']],
     Done: [['Confirmed', 'برگرداندن به قطعی']],
     NoShow: [['Confirmed', 'برگرداندن به قطعی']],
@@ -167,7 +188,7 @@ function openAppointment(a) {
     errorLine(), h('div', {}, h('button', { class: 'button quiet small', type: 'submit' }, 'جابه‌جا کردن نوبت')));
   onSubmit(move, async data => {
     if (!data.get('time')) throw new Error('ساعت را وارد کنید.');
-    await post(`/appointments/${a.id}`, { startsAt: `${data.get('day')}T${data.get('time')}:00`, specialistId: Number(data.get('person')) }, 'PATCH');
+    await post(`/appointments/${a.id}`, { startsAt: `${data.get('day')}T${data.get('time')}:00`, specialistId: Number(data.get('person')), seen: a.status }, 'PATCH');
     dialog.close();
     toast('نوبت جابه‌جا شد');
     refresh();
@@ -238,7 +259,7 @@ function newBooking({ day = today, time: at = '', specialistId } = {}) {
 // ------------------------------------------------------------------ waiting, search
 
 async function pendingView() {
-  const rows = await get('/pending');
+  const rows = await load('/pending');
   setPending(rows.length);
   fill(view,
     h('div', { class: 'head' }, h('h1', {}, 'در انتظار تأیید')),
@@ -317,9 +338,9 @@ function teamView() {
           hours.push({ day, start, end });
         }
         const body = { name: data.get('name'), title: data.get('title'), sortOrder: int(data, 'order'), isActive: data.has('active'), serviceIds: data.getAll('service').map(Number), hours };
-        await (p ? post(`/specialists/${p.id}`, body, 'PUT') : post('/specialists', body));
+        const saved = await (p ? post(`/specialists/${p.id}`, body, 'PUT') : post('/specialists', body));
         await loadCatalogue();
-        toast('متخصص ذخیره شد');
+        toast(saved?.affected ? `ذخیره شد. ${amount(saved.affected)} نوبت با ${body.name} مانده است؛ جابه‌جا کنید یا به مشتری‌ها خبر بدهید.` : 'متخصص ذخیره شد');
         teamView();
       }
     });
@@ -333,10 +354,86 @@ function teamView() {
       h('button', { class: 'button quiet small', onclick: () => edit(p) }, 'ویرایش')))));
 }
 
+// ------------------------------------------------------------------ photos
+
+const PLACES = { Gallery: 'نمونه‌کار', Hero: 'عکس بزرگ صفحه‌ی اول', Bride: 'بخش عروس', Room: 'فضای سالن', Detail: 'عکس صفحه‌ی خدمات و درباره‌ی ما', Team: 'عکس یک متخصص' };
+
+/** Draws a picture into the given box. Drawing it again also drops what a phone writes in the file, such as where it was taken. */
+function shrink(picture, width, height) {
+  const scale = Math.min(1, width / picture.width, height / picture.height);
+  const canvas = h('canvas', { width: Math.round(picture.width * scale), height: Math.round(picture.height * scale) });
+  const context = canvas.getContext('2d');
+  context.imageSmoothingQuality = 'high';
+  context.fillStyle = '#fff'; // a transparent PNG would turn black
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(picture, 0, 0, canvas.width, canvas.height);
+  return new Promise(resolve => canvas.toBlob(blob => resolve({ blob, width: canvas.width, height: canvas.height }), 'image/jpeg', .84));
+}
+
+async function photosView() {
+  const photos = await load('/photos');
+  const edit = p => {
+    const file = h('input', { type: 'file', name: 'file', accept: 'image/jpeg,image/png,image/webp' });
+    const place = select('place', Object.entries(PLACES), p?.place ?? 'Gallery');
+    const person = field('عکس چه کسی است', select('specialist', team.map(x => [x.id, x.name]), p?.specialistId ?? team[0]?.id));
+    const service = field('کدام خدمت', select('service', [['', 'هیچ‌کدام'], ...services.map(s => [s.id, s.name])], p?.serviceId ?? ''), 'قیمت و دکمه‌ی رزرو همین خدمت زیر عکس می‌آید.');
+    const adapt = () => { person.hidden = place.value !== 'Team'; service.hidden = place.value !== 'Gallery'; };
+    place.addEventListener('change', adapt);
+    adapt();
+    openForm({
+      title: p ? 'ویرایش عکس' : 'عکس تازه', submit: p ? 'ذخیره‌ی عکس' : 'گذاشتن در سایت',
+      body: [
+        p ? h('img', { class: 'preview', src: p.url, alt: p.title }) : field('فایل عکس', file, 'JPG، PNG یا WebP. اندازه و حجمش خودکار مناسب سایت می‌شود.'),
+        field('توضیح کوتاه', text('title', p?.title, { maxlength: 120 }), 'مثلاً «بافت باز با تاج گل». زیر عکس دیده می‌شود.'),
+        field('جای عکس', place), person, service,
+        h('div', { class: 'pair' }, field('ترتیب نمایش', number('order', p?.sortOrder ?? 0), 'عدد کوچک‌تر جلوتر است.'), p && check('visible', 'در سایت دیده شود', p.isVisible))
+      ],
+      save: async data => {
+        const more = { place: place.value, title: data.get('title'), sortOrder: int(data, 'order'), serviceId: place.value === 'Gallery' ? Number(data.get('service')) || null : null, specialistId: place.value === 'Team' ? Number(data.get('specialist')) : null };
+        if (p) await post(`/photos/${p.id}`, { ...more, isVisible: data.has('visible') }, 'PUT');
+        else {
+          if (!file.files[0]) throw new Error('یک عکس انتخاب کنید.');
+          let picture;
+          try { picture = await createImageBitmap(file.files[0]); }
+          catch { throw new Error('این فایل باز نشد. عکس را به شکل JPG یا PNG ذخیره کنید و دوباره بفرستید.'); }
+          const [large, small] = await Promise.all([shrink(picture, 1500, 1700), shrink(picture, 720, 900)]);
+          const form = new FormData();
+          form.set('large', large.blob, 'large.jpg');
+          form.set('small', small.blob, 'small.jpg');
+          form.set('width', large.width);
+          form.set('height', large.height);
+          for (const [key, value] of Object.entries(more)) if (value !== null) form.set(key, value);
+          await post('/photos', form);
+        }
+        toast(p ? 'عکس ذخیره شد' : 'عکس در سایت است');
+        go(photosView);
+      }
+    });
+  };
+  const remove = p => openForm({
+    title: 'این عکس برای همیشه پاک شود؟', submit: 'پاک کردن عکس',
+    body: [h('img', { class: 'preview', src: p.url, alt: p.title }), h('p', {}, 'برگرداندنی نیست. اگر فقط نمی‌خواهید دیده شود، از «ویرایش» آن را از سایت بردارید.')],
+    save: async () => { await post(`/photos/${p.id}`, undefined, 'DELETE'); toast('عکس پاک شد'); go(photosView); }
+  });
+  const samples = photos.filter(p => p.isSample).length;
+  const about = p => [p.place === 'Gallery' ? services.find(s => s.id === p.serviceId)?.name : PLACES[p.place], p.place === 'Team' && team.find(x => x.id === p.specialistId)?.name].filter(Boolean).join('، ');
+  fill(view,
+    h('div', { class: 'head' }, h('h1', {}, 'عکس‌های سایت'), h('button', { class: 'button small', onclick: () => edit() }, 'افزودن عکس')),
+    samples > 0 && h('p', { class: 'figures' }, `${amount(samples)} عکس نمونه است و کار سالن شما نیست. پیش از باز کردن سایت برای مشتری‌ها، عکس‌های خودتان را بگذارید و این‌ها را پاک کنید.`),
+    photos.length ? h('ul', { class: 'photos' }, photos.map(p => h('li', { class: p.isVisible ? '' : 'off' },
+      h('img', { src: p.url, alt: '', loading: 'lazy' }),
+      h('b', {}, p.title), h('span', {}, about(p)),
+      h('div', { class: 'actions' },
+        h('button', { class: 'button quiet small', 'aria-label': `ویرایش ${p.title}`, onclick: () => edit(p) }, 'ویرایش'),
+        h('button', { class: 'button quiet small', 'aria-label': `پاک کردن ${p.title}`, onclick: () => remove(p) }, 'پاک کردن'),
+        p.isSample && h('span', { class: 'tag off' }, 'نمونه'), !p.isVisible && h('span', { class: 'tag off' }, 'در سایت نیست')))))
+      : h('p', { class: 'empty' }, 'هنوز عکسی نیست. اولین نمونه‌کارتان را اضافه کنید.'));
+}
+
 // ------------------------------------------------------------------ closures
 
 async function closuresView() {
-  const rows = await get('/closures');
+  const rows = await load('/closures');
   const who = c => c.specialist ?? 'کل سالن';
   const when = c => {
     const whole = c.startsAt.slice(11, 16) === '00:00' && c.endsAt.slice(11, 16) === '00:00';
@@ -361,7 +458,7 @@ async function closuresView() {
         startsAt: `${data.get('from')}T${start || '00:00'}:00`,
         endsAt: end ? `${data.get('to')}T${end}:00` : `${addDays(data.get('to'), 1)}T00:00:00`
       });
-      await closuresView();
+      await go(closuresView);
       toast(affected ? `بسته شد. ${amount(affected)} نوبت در این زمان هست؛ به مشتری‌ها خبر بدهید.` : 'این زمان بسته شد');
     }
   });
@@ -371,7 +468,7 @@ async function closuresView() {
       h('div', { class: 'main' }, h('b', {}, when(c)), h('span', {}, [who(c), c.reason].filter(Boolean).join('، '))),
       h('button', { class: 'button quiet small', onclick: async event => {
         event.target.disabled = true;
-        try { await api(`/admin/closures/${c.id}`, { method: 'DELETE' }); toast('این زمان دوباره باز شد'); closuresView(); }
+        try { await post(`/closures/${c.id}`, undefined, 'DELETE'); toast('این زمان دوباره باز شد'); go(closuresView); }
         catch (error) { toast(error.message); event.target.disabled = false; }
       } }, 'باز کردن این زمان'))))
       : h('p', { class: 'empty' }, 'تعطیلی پیش رو ندارید. روزهای تعطیل رسمی و مرخصی‌ها را اینجا ببندید.'));
@@ -380,12 +477,15 @@ async function closuresView() {
 // ------------------------------------------------------------------ settings
 
 async function settingsView() {
-  const s = await get('/settings');
+  const s = await load('/settings');
   const form = h('form', { class: 'form-page stack', novalidate: true },
     h('h2', {}, 'مشخصات سالن'),
-    field('نام سالن', text('name', s.name, { maxlength: 80 })),
-    h('div', { class: 'pair' }, field('تلفن', text('phone', s.phone, { dir: 'ltr', maxlength: 20 })), field('اینستاگرام', text('instagram', s.instagram, { dir: 'ltr', maxlength: 60 }))),
+    h('div', { class: 'pair' }, field('نام سالن', text('name', s.name, { maxlength: 80 })), field('نام انگلیسی (اختیاری)', text('latin', s.latinName, { dir: 'ltr', maxlength: 24 }), 'درشت روی صفحه‌ی اول می‌آید.')),
+    h('div', { class: 'pair' }, field('تلفن', text('phone', s.phone, { dir: 'ltr', maxlength: 20 })), field('واتساپ (اختیاری)', text('whatsapp', s.whatsApp, { dir: 'ltr', maxlength: 20 }))),
+    field('اینستاگرام (اختیاری)', text('instagram', s.instagram, { dir: 'ltr', maxlength: 60 })),
     field('نشانی', h('textarea', { name: 'address', maxlength: 300, value: s.address })),
+    field('پیوند نقشه (اختیاری)', text('map', s.mapUrl, { dir: 'ltr', maxlength: 500, type: 'url' }), 'در نشان، بلد یا گوگل‌مپ جای سالن را باز کنید و پیوند اشتراک‌گذاری را اینجا بگذارید.'),
+    field('معرفی سالن (اختیاری)', h('textarea', { name: 'about', maxlength: 1500, rows: 5, value: s.about ?? '' }), 'در صفحه‌ی «درباره‌ی ما» می‌آید. هر خط، یک بند.'),
     h('h2', { class: 'part' }, 'قانون‌های رزرو آنلاین'),
     h('div', { class: 'pair' },
       field('فاصله‌ی ساعت‌های پیشنهادی', select('step', [15, 30, 45, 60].map(m => [m, `${fa(m)} دقیقه`]), s.slotStepMinutes)),
@@ -396,7 +496,8 @@ async function settingsView() {
     errorLine(), h('div', {}, h('button', { class: 'button', type: 'submit' }, 'ذخیره‌ی تنظیمات')));
   onSubmit(form, async data => {
     await post('/settings', {
-      name: data.get('name'), phone: data.get('phone'), instagram: data.get('instagram'), address: data.get('address'),
+      name: data.get('name'), latinName: data.get('latin'), phone: data.get('phone'), instagram: data.get('instagram'), address: data.get('address'),
+      whatsApp: data.get('whatsapp'), mapUrl: data.get('map'), about: data.get('about'),
       slotStepMinutes: Number(data.get('step')), daysAhead: int(data, 'days'), minNoticeMinutes: int(data, 'notice'), cancelNoticeHours: int(data, 'cancel'), autoConfirm: data.has('auto')
     }, 'PUT');
     await loadCatalogue();
@@ -417,7 +518,7 @@ async function settingsView() {
 
 // ------------------------------------------------------------------ moving around
 
-const TABS = { day: ['برنامه‌ی روز', dayView], pending: ['در انتظار تأیید', pendingView], search: ['جست‌وجو', searchView], services: ['خدمات', servicesView], team: ['تیم', teamView], closures: ['تعطیلی', closuresView], settings: ['تنظیمات', settingsView] };
+const TABS = { day: ['برنامه‌ی روز', dayView], pending: ['در انتظار تأیید', pendingView], search: ['جست‌وجو', searchView], services: ['خدمات', servicesView], team: ['تیم', teamView], photos: ['عکس‌ها', photosView], closures: ['تعطیلی', closuresView], settings: ['تنظیمات', settingsView] };
 const current = () => TABS[location.hash.slice(1)] ? location.hash.slice(1) : 'day';
 
 $('#tabs').append(...Object.entries(TABS).map(([key, [label]]) => h('a', { href: `#${key}` }, label, key === 'pending' && h('b', { id: 'pending-count', hidden: true }))));
@@ -427,9 +528,10 @@ function setPending(count) {
 }
 
 async function go(show, ...args) {
+  turn++;
   try { await show(...args); }
   catch (error) {
-    if (error.status === 401) return showLogin();
+    if (error instanceof Stale || error.status === 401) return;
     fill(view, h('p', { class: 'empty' }, error.message, ' ', h('button', { class: 'text-button', onclick: () => go(show, ...args) }, 'دوباره امتحان کن')));
   }
 }

@@ -1,0 +1,29 @@
+@page "/my-booking"
+@model SitePage
+@{
+    ViewData["Title"] = $"نوبت من، {Model.Site.Title}";
+    ViewData["Description"] = "نوبت خود را با کد پیگیری ببینید یا لغو کنید.";
+}
+@section Head {
+  <meta name="robots" content="noindex">
+  <script type="module" src="/js/my-booking.js" asp-append-version="true"></script>
+}
+<header class="page-head plain mist">
+  <div>
+    <p class="crumbs"><a href="/">خانه</a><i></i><span>نوبت من</span></p>
+    <p class="eyebrow" lang="en" aria-hidden="true">My visit</p>
+    <h1>نوبت <em>من</em></h1>
+    <p class="lead">با کد پیگیری و موبایلتان نوبت را ببینید یا لغو کنید.</p>
+  </div>
+</header>
+<div class="sheet">
+<section class="lookup" aria-label="پیدا کردن نوبت">
+  <form class="stack" id="find" novalidate>
+    <div class="field"><label for="code">کد پیگیری</label><input id="code" name="code" dir="ltr" autocomplete="off" autocapitalize="characters" maxlength="8"><small>کد شش‌حرفی که بعد از ثبت نوبت دیدید.</small></div>
+    <div class="field"><label for="phone">موبایلی که با آن رزرو کردید</label><input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" maxlength="20"></div>
+    <p class="form-error" role="alert"></p>
+    <p><button class="button" type="submit">دیدن نوبت</button></p>
+  </form>
+  <div id="result" hidden></div>
+</section>
+</div>

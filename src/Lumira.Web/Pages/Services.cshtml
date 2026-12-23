@@ -1,0 +1,56 @@
+@page
+@model SitePage
+@{
+    var site = Model.Site;
+    ViewData["Title"] = $"خدمات و قیمت، {site.Title}";
+    ViewData["Description"] = "قیمت و مدت هر خدمت: " + string.Join("، ", site.Services.Take(6).Select(s => s.Name)) + ".";
+    var used = new HashSet<int>();
+}
+<header class="page-head mist">
+  <div>
+    <p class="crumbs"><a href="/">خانه</a><i></i><span>خدمات</span></p>
+    <p class="eyebrow" lang="en" aria-hidden="true">Services &amp; prices</p>
+    <h1>خدمات و <em>قیمت‌ها</em></h1>
+    <p class="lead">این قیمت‌ها همانی است که هنگام رزرو می‌بینید. قیمت نوبتی که گرفته‌اید بعداً عوض نمی‌شود.</p>
+    <p class="actions"><a class="button" href="/booking">رزرو نوبت آنلاین<icon name="arrow" /></a><a class="round" href="tel:@site.Dial" aria-label="تماس با سالن"><icon name="phone" /></a></p>
+    <nav class="chips" aria-label="دسته‌ها">
+      @foreach (var (category, i) in site.Categories.Select((c, i) => (c, i)))
+      {
+        <a class="chip" href="#c@(i)"><span>@category</span></a>
+      }
+    </nav>
+  </div>
+  @if (site.At(PhotoPlace.Detail) is { } detail)
+  {
+    <div class="arch"><figure><picture-of photo="detail" sizes="(max-width: 860px) 76vw, 30vw" eager="true" /></figure></div>
+  }
+</header>
+<div class="sheet">
+@foreach (var (category, i) in site.Categories.Select((c, i) => (c, i)))
+{
+  var photo = site.Gallery.Find(p => p.Service?.Category == category && used.Add(p.Id));
+  <section class="price-block" id="c@(i)">
+    @if (photo is not null)
+    {
+      <figure class="pill-photo"><picture-of photo="photo" sizes="(max-width: 860px) 92vw, 32vw" /></figure>
+    }
+    <div>
+      <h2><span class="number" aria-hidden="true">@((i + 1).ToString("00"))</span>@category</h2>
+      <ul>
+        @foreach (var s in site.Services.Where(s => s.Category == category))
+        {
+          <li>
+            <i><icon name="@IconTagHelper.For(s)" /></i>
+            <div><h3>@s.Name</h3><p>@s.Description</p><p class="tags"><span>@Fa.Duration(s.DurationMinutes)</span></p></div>
+            <div class="price-side"><p class="cost">@Fa.Price(s.PriceToman)</p><a class="button quiet" href="/booking?service=@s.Id" aria-label="وقت‌های خالی @s.Name">وقت‌های خالی<icon name="arrow" /></a></div>
+          </li>
+        }
+      </ul>
+    </div>
+  </section>
+}
+@if (site.Services.Count == 0)
+{
+  <p class="nothing">هنوز خدمتی روی سایت نیست. با سالن تماس بگیرید: <a class="ltr" href="tel:@site.Dial">@Fa.Digits(site.Salon.Phone)</a></p>
+}
+</div>

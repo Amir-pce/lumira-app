@@ -1,4 +1,4 @@
-import { $, h, fill, api, fa, price, duration, addDays, weekday, dayName, dayLetter, dayNumber, monthName, shortDate, longDate, clock, WEEK, WEEKDAYS, onSubmit } from './lib.js';
+import { $, h, fill, api, fa, price, duration, addDays, weekday, dayName, dayLetter, dayNumber, monthName, shortDate, longDate, clock, onSubmit } from './lib.js';
 
 const small = matchMedia('(max-width: 860px)');
 const state = { salon: null, service: null, person: null, days: [], page: 0, open: null, slot: null };
@@ -19,7 +19,8 @@ async function loadTimes() {
   } catch (error) {
     if (error.name !== 'AbortError') {
       showNotice(error.message);
-      fill($('#week'), h('button', { class: 'text-button', onclick: () => { showNotice(''); loadTimes(); } }, 'دوباره امتحان کن'));
+      $('#week').setAttribute('aria-busy', 'false');
+      fill($('#week'), h('button', { class: 'button quiet', onclick: () => { showNotice(''); loadTimes(); } }, 'دوباره امتحان کن'));
     }
     return;
   }
@@ -55,7 +56,7 @@ function drawWeek() {
       h('div', { class: 'times' },
         rows.map((time, i) => free.has(time)
           ? h('button', { type: 'button', class: 'slot', style: `grid-row:${i + 1}`, 'aria-label': `${longDate(day.date)} ساعت ${fa(time)}`, onclick: () => openDetails(day.date, free.get(time)) }, fa(time))
-          : h('span', { class: 'rule', style: `grid-row:${i + 1}` })),
+          : null),
         free.size ? null : h('p', { class: 'empty' }, workdays.has(weekday(day.date)) ? 'وقت آزاد ندارد' : 'تعطیل')));
   }));
   $('#week').setAttribute('aria-busy', 'false');
@@ -154,49 +155,24 @@ function calendarFile(b) {
   return 'data:text/calendar;charset=utf-8,' + encodeURIComponent(lines.join('\r\n'));
 }
 
-// ------------------------------------------------------------------ the rest of the page
+// ------------------------------------------------------------------ start
 
-function drawPage() {
-  const { salon } = state;
-  document.title = `رزرو آنلاین نوبت، ${salon.name}`;
-  for (const el of document.querySelectorAll('[data-salon=name]')) el.textContent = salon.name;
-  $('[data-salon=address]').textContent = salon.address;
-  const phone = $('[data-salon=phone]');
-  phone.textContent = fa(salon.phone);
-  phone.href = `tel:${salon.phone}`;
-  if (salon.instagram) {
-    const line = $('[data-salon=instagram]');
-    line.hidden = false;
-    $('a', line).textContent = '@' + salon.instagram;
-    $('a', line).href = 'https://instagram.com/' + encodeURIComponent(salon.instagram);
-  }
-  $('[data-salon=cancel]').textContent = salon.cancelNoticeHours
-    ? `تا ${fa(salon.cancelNoticeHours)} ساعت قبل از نوبت می‌توانید آنلاین لغو کنید. بعد از آن با سالن تماس بگیرید.`
-    : 'تا قبل از شروع نوبت می‌توانید آنلاین لغو کنید.';
+/** A link from another page can name the service, the person and even the hour. */
+async function followLink() {
+  const link = new URLSearchParams(location.search);
+  const service = state.salon.services.find(s => s.id === Number(link.get('service'))) ?? state.salon.services[0];
+  state.person = Number(link.get('person')) || null;
+  await chooseService(service.id);
 
-  fill($('#services'), ...salon.services.map(s => h('label', { class: 'option' },
-    h('input', { type: 'radio', name: 'service', value: s.id }),
-    h('span', {}, h('b', {}, s.name), h('small', {}, `${price(s.priceToman)}، ${duration(s.durationMinutes)}`)))));
-
-  const groups = Map.groupBy ? Map.groupBy(salon.services, s => s.category)
-    : salon.services.reduce((m, s) => m.set(s.category, [...(m.get(s.category) ?? []), s]), new Map());
-  fill($('#price-list'), ...[...groups].map(([category, services]) => h('div', { class: 'group' },
-    h('h3', {}, category),
-    services.map(s => h('div', { class: 'item' },
-      h('div', { class: 'line' }, h('b', {}, s.name), h('i'), h('span', {}, price(s.priceToman))),
-      h('p', {}, [s.description, `مدت: ${duration(s.durationMinutes)}`].filter(Boolean).join(' ')),
-      h('button', { class: 'text-button', type: 'button', 'aria-label': `دیدن وقت‌های ${s.name}`, onclick: () => { chooseService(s.id); $('#book').scrollIntoView(); } }, 'دیدن وقت‌های خالی'))))));
-
-  const hour = time => fa(time.replace(/^0/, '').replace(/:00$/, ''));
-  const range = x => `${hour(x.start)} تا ${hour(x.end)}`;
-  fill($('#hours'),
-    h('thead', {}, h('tr', {}, h('td'), WEEK.map(d => h('th', { scope: 'col' }, WEEKDAYS[d])))),
-    h('tbody', {}, salon.team.map(p => h('tr', {},
-      h('th', { scope: 'row' }, p.name, h('small', {}, p.title)),
-      WEEK.map(d => {
-        const hours = p.hours.filter(x => x.day === d);
-        return hours.length ? h('td', {}, hours.map(x => h('span', {}, range(x)))) : h('td', { class: 'off' }, 'نیست');
-      })))));
+  const [date, time] = (link.get('at') ?? '').split('T');
+  if (!time || !state.days.length) return;
+  const index = state.days.findIndex(d => d.date === date);
+  const slot = state.days[index]?.slots.find(s => s.time === time);
+  if (!slot) return showNotice('این ساعت همین حالا گرفته شد. یکی از ساعت‌های زیر را انتخاب کنید.');
+  state.page = Math.floor(index / 7);
+  state.open = date;
+  drawWeek();
+  openDetails(date, slot);
 }
 
 $('#choose').addEventListener('change', event => {
@@ -212,9 +188,14 @@ small.addEventListener('change', () => state.days.length && drawWeek());
 
 try {
   state.salon = await api('/salon');
-  drawPage();
-  if (state.salon.services.length) await chooseService(state.salon.services[0].id);
-  else showNotice('هنوز خدمتی برای رزرو آنلاین ثبت نشده است. با سالن تماس بگیرید.');
+  fill($('#services'), ...state.salon.services.map(s => h('label', { class: 'option' },
+    h('input', { type: 'radio', name: 'service', value: s.id }),
+    h('span', {}, h('b', {}, s.name), h('small', {}, `${price(s.priceToman)}، ${duration(s.durationMinutes)}`)))));
+  if (state.salon.services.length) await followLink();
+  else {
+    $('#choose').hidden = $('.board-head').hidden = $('#week').hidden = true;
+    showNotice('هنوز خدمتی برای رزرو آنلاین ثبت نشده است. با سالن تماس بگیرید.');
+  }
 } catch (error) {
   showNotice(error.message);
 }

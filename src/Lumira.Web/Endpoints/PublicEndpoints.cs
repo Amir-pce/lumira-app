@@ -37,6 +37,12 @@ public static class PublicEndpoints
         api.MapGet("/availability", (int serviceId, int? specialistId, BookingService booking, CancellationToken ct) =>
             booking.FindFreeAsync(serviceId, specialistId, ct));
 
+        app.MapGet("/robots.txt", (HttpRequest r) => $"User-agent: *\nDisallow: /admin/\nSitemap: {r.Scheme}://{r.Host}/sitemap.xml\n");
+        app.MapGet("/sitemap.xml", (HttpRequest r) => Results.Text(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">" +
+            string.Concat(new[] { "", "services", "gallery", "booking", "about", "contact" }.Select(p => $"<url><loc>{r.Scheme}://{r.Host}/{p}</loc></url>")) +
+            "</urlset>", "application/xml"));
+
         var limited = api.MapGroup("/bookings").RequireRateLimiting("booking");
 
         limited.MapPost("/", async (BookRequest r, BookingService booking, CancellationToken ct) =>

@@ -1,0 +1,327 @@
+@page
+@model IndexModel
+@{
+    var site = Model.Site;
+    var salon = site.Salon;
+    var today = site.Today;
+    ViewData["Body"] = "home";
+    var latin = salon.LatinName ?? salon.Name;
+    var hero = site.At(PhotoPlace.Hero);
+    var room = site.At(PhotoPlace.Room);
+    var bride = site.At(PhotoPlace.Bride);
+    var works = site.Gallery.Take(12).ToList();
+    var open = site.OpenToday;
+    var popular = site.Services.Where(s => s.Id != Model.Bridal?.Id)
+        .Select(s => (Service: s, Photo: site.Gallery.Find(p => p.ServiceId == s.Id))).Where(x => x.Photo is not null).Take(4).ToList();
+    var steps = site.Gallery.Where(p => p.Height >= p.Width).Reverse().Take(3).ToList();
+    string? People(Service s) => string.Join(" و ", site.Team.Where(p => p.Services.Any(x => x.Id == s.Id)).Select(p => p.Name)) is { Length: > 0 } names ? "با " + names : null;
+    (string Title, string Text)[] promises =
+    [
+        ("قیمت از پیش روشن", "قیمت هر خدمت روی سایت است و همان برای نوبت شما ثبت می‌شود."),
+        ("ساعتی فقط برای شما", "وقتی ساعتی را می‌گیرید، دیگر به کس دیگری پیشنهاد نمی‌شود."),
+        ("آدمش را خودتان انتخاب کنید", "ببینید هر کار را چه کسی انجام می‌دهد و با همان نفر نوبت بگیرید."),
+        ("بدون پیش‌پرداخت", "برای رزرو آنلاین چیزی نمی‌پردازید. حساب در سالن است.")
+    ];
+    (string Title, string Text)[] how =
+    [
+        ("مدلتان را پیدا کنید", "نمونه‌کارها را ببینید. قیمت هر کدام کنارش نوشته شده است."),
+        ("ساعت خالی را بردارید", "تقویم فقط وقت‌هایی را نشان می‌دهد که واقعاً خالی است."),
+        ("سر وقت بیایید", "با کد پیگیری، نوبتتان را هر وقت خواستید ببینید یا لغو کنید.")
+    ];
+}
+@section Head {
+  <script type="module" src="/js/home.js" asp-append-version="true"></script>
+}
+
+<section class="hero mist @(latin.Length > 10 ? "long" : null)">
+  <div class="hero-name">
+    <p class="eyebrow" lang="en" aria-hidden="true">Beauty salon &middot; Online booking</p>
+    <p class="latin" style="--letters:@Math.Max(latin.Length, 5)" aria-hidden="true">@latin</p>
+  </div>
+  @if (hero is not null)
+  {
+    <div class="hero-photo">
+      <figure><picture-of photo="hero" sizes="(max-width: 860px) 74vw, 31vw" eager="true" /></figure>
+      <a class="badge" href="#welcome" aria-label="ادامه‌ی صفحه">
+        <svg viewBox="0 0 132 132" aria-hidden="true"><path id="ring" d="M66 66m-49 0a49 49 0 1 1 98 0a49 49 0 1 1-98 0" fill="none"/><text textLength="300" lengthAdjust="spacing"><textPath href="#ring">BEAUTY SALON &#8226; BOOK ONLINE &#8226;</textPath></text></svg>
+        <span><icon name="arrow" /></span>
+      </a>
+      <icon name="star" /><icon name="star" /><icon name="star" />
+    </div>
+  }
+  <div class="hero-words">
+    <h1>@site.Title</h1>
+    <p class="lead">@(site.Services.Count > 0 ? string.Join("، ", site.Services.Take(3).Select(s => s.Name)) + "؛ " : null)نمونه‌کار را ببینید، قیمتش را بدانید و ساعت خالی‌اش را بگیرید.</p>
+    <a class="hero-book" href="/booking"><i><icon name="calendar" /></i><span><b>رزرو آنلاین نوبت</b><small>خدمت و ساعت دلخواهتان را انتخاب کنید</small></span><icon name="arrow" /></a>
+  </div>
+  <div class="hero-side">
+    <icon name="emblem" />
+    <p class="tagline" lang="en" aria-hidden="true">Your hour,<br>your beauty.</p>
+    <p>یک ساعت آرام، فقط برای خودتان.</p>
+  </div>
+
+  @if (Model.Openings.Count > 0)
+  {
+    <section class="now" aria-labelledby="now-title">
+      <div class="now-head">
+        <h2 id="now-title">ساعت‌های خالی</h2>
+        <form id="now-services" hidden><label><span class="sr">برای کدام خدمت؟</span>
+          <select name="service">
+            @foreach (var s in site.Services)
+            {
+              <option value="@s.Id" selected="@(s.Id == Model.Shown?.Id)">@s.Name</option>
+            }
+          </select></label></form>
+        <noscript><p>@Model.Shown!.Name</p></noscript>
+      </div>
+      <div class="now-days" id="now-days" aria-live="polite">
+        @foreach (var day in Model.Openings)
+        {
+          <div>
+            <h3>@Fa.Near(day.Date, today)</h3>
+            <p class="times-row">
+              @foreach (var slot in day.Slots)
+              {
+                <a class="slot" href="@IndexModel.BookLink(Model.Shown!.Id, day.Date, slot.Time)" aria-label="@Fa.Near(day.Date, today) ساعت @Fa.Digits(slot.Time)">@Fa.Digits(slot.Time)</a>
+              }
+            </p>
+          </div>
+        }
+      </div>
+    </section>
+  }
+</section>
+
+<section class="welcome" id="welcome" aria-labelledby="welcome-title">
+  <div class="welcome-latin"><p class="latin-title" lang="en" aria-hidden="true">Welcome</p><p class="eyebrow" lang="en" aria-hidden="true">Beauty, by appointment</p></div>
+  <div>
+    <h2 id="welcome-title">زیبایی، <em>بدون عجله</em></h2>
+    @if (salon.About is not null)
+    {
+      <p>@salon.About.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)[0]</p>
+    }
+    else
+    {
+      <p>در @salon.Name هر نوبت مال یک نفر است. مشاوره، کار و مرور نتیجه در همان ساعتی انجام می‌شود که برای شما نگه داشته‌ایم.</p>
+    }
+    <p class="quote">پیش از آن‌که بیایید می‌دانید چه کاری، با چه کسی، چه ساعتی و با چه قیمتی.</p>
+    <p class="actions"><a class="button quiet" href="/about">بیشتر بشناسید<icon name="arrow" /></a></p>
+  </div>
+</section>
+
+@if (room is not null)
+{
+  <section class="room" aria-labelledby="room-title">
+    <div>
+      <figure><picture-of photo="room" sizes="100vw" /></figure>
+      <div class="room-words">
+        <p class="eyebrow" lang="en" aria-hidden="true">The salon</p>
+        <h2 id="room-title">@(open is not { } o ? "امروز تعطیلیم. روز دیگری می‌بینیمتان" : site.IsOver ? $"امروز تا ساعت {Fa.Hour(o.Close)} باز بودیم. ساعت بعدی را آنلاین بگیرید" : $"امروز از {Fa.Hour(o.Open)} تا {Fa.Hour(o.Close)} منتظر شما هستیم")</h2>
+        <p>@salon.Address</p>
+        <a class="button glass" href="/contact">نشانی و ساعت کار<icon name="pin" /></a>
+      </div>
+    </div>
+  </section>
+}
+
+@if (Model.Bridal is { } bridal && bride is not null)
+{
+  <section class="bride" aria-labelledby="bride-title">
+    <p class="ghost" lang="en" aria-hidden="true">Bridal</p>
+    <div class="arch"><figure><picture-of photo="bride" sizes="(max-width: 860px) 76vw, 30vw" /></figure></div>
+    <div class="bride-words">
+      <p class="eyebrow" lang="en" aria-hidden="true">Bridal atelier</p>
+      <h2 id="bride-title">خدمات <em>ویژه‌ی عروس</em></h2>
+      <p class="lead">@bridal.Description</p>
+      <ul class="ticks">
+        <li><icon name="check" />قیمت: @Fa.Price(bridal.PriceToman)</li>
+        <li><icon name="check" />زمان لازم: @Fa.Duration(bridal.DurationMinutes)</li>
+        @if (People(bridal) is { } by)
+        {
+          <li><icon name="check" />@by</li>
+        }
+        @if (Model.BridalDay is { } free)
+        {
+          <li><icon name="check" />اولین روز خالی: @Fa.Near(free.Date, today)</li>
+        }
+      </ul>
+      <p class="actions"><a class="button" href="/booking?service=@bridal.Id">رزرو نوبت عروس<icon name="arrow" /></a><a class="button quiet" href="/gallery?category=@Uri.EscapeDataString(bridal.Category)">نمونه‌کارها<icon name="image" /></a></p>
+    </div>
+  </section>
+}
+
+<section class="promise mist" aria-labelledby="promise-title">
+  <p class="latin-title" lang="en" aria-hidden="true">Promise</p>
+  <h2 id="promise-title">در هر نوبت روی این‌ها حساب کنید</h2>
+  <ul>
+    @foreach (var (p, i) in promises.Select((p, i) => (p, i)))
+    {
+      <li><span class="number" aria-hidden="true">@((i + 1).ToString("00"))</span><h3>@p.Title</h3><p>@p.Text</p></li>
+    }
+  </ul>
+</section>
+
+@if (steps.Count == how.Length)
+{
+  <section class="how" aria-labelledby="how-title">
+    <div class="how-stage">
+      <div class="how-words">
+        <p class="eyebrow" lang="en" aria-hidden="true">How it works</p>
+        <h2 id="how-title">نوبت گرفتن در <em>سه قدم</em></h2>
+        <p>نه تلفن اشغال، نه پیام بی‌جواب. از دیدن نمونه‌کار تا گرفتن ساعت، همه همین‌جاست.</p>
+        <p class="actions"><a class="button" href="/booking">شروع رزرو<icon name="arrow" /></a></p>
+      </div>
+      <ol>
+        @foreach (var (h, i) in how.Select((h, i) => (h, i)))
+        {
+          <li><span class="ghost" aria-hidden="true">@((i + 1).ToString("00"))</span><figure><picture-of photo="steps[i]" sizes="(max-width: 860px) 60vw, 22vw" /></figure><h3>@h.Title</h3><p>@h.Text</p></li>
+        }
+      </ol>
+      <p class="how-dots" aria-hidden="true"><i></i><i></i><i></i></p>
+      <p class="ghost how-ghost" lang="en" aria-hidden="true">Three steps</p>
+    </div>
+  </section>
+}
+
+@if (popular.Count > 0)
+{
+  <section class="popular" aria-labelledby="popular-title">
+    <div class="section-head">
+      <div><p class="eyebrow" lang="en" aria-hidden="true">Popular</p><h2 id="popular-title">خدمات <em>محبوب</em> @salon.Name</h2></div>
+      <a class="button quiet" href="/services">همه‌ی خدمات<icon name="arrow" /></a>
+    </div>
+    @foreach (var (x, i) in popular.Select((x, i) => (x, i)))
+    {
+      <article>
+        <a class="pill-photo" href="/booking?service=@x.Service.Id" tabindex="-1" aria-hidden="true"><picture-of photo="x.Photo!" sizes="(max-width: 860px) 92vw, 40vw" /></a>
+        <div>
+          <h3><span class="number" aria-hidden="true">@((i + 1).ToString("00"))</span>@x.Service.Name</h3>
+          <p class="tags"><span>@Fa.Duration(x.Service.DurationMinutes)</span>@if (People(x.Service) is { } by){<span>@by</span>}</p>
+          <p>@x.Service.Description</p>
+          <p class="cost">@Fa.Price(x.Service.PriceToman)</p>
+          <p class="actions"><a class="button quiet" href="/booking?service=@x.Service.Id" aria-label="رزرو @x.Service.Name">رزرو همین<icon name="calendar" /></a><a class="button quiet" href="/gallery?category=@Uri.EscapeDataString(x.Service.Category)" aria-label="نمونه‌کارهای @x.Service.Category">نمونه‌کارها<icon name="image" /></a></p>
+        </div>
+      </article>
+    }
+  </section>
+}
+
+<section class="finder" aria-labelledby="finder-title">
+  <div class="finder-box">
+    <p class="finder-latin" lang="en" aria-hidden="true">Our services</p>
+    <p class="eyebrow" lang="en" aria-hidden="true">Menu</p>
+    <h2 id="finder-title">دنبال چه <em>خدمتی</em> هستید؟</h2>
+    <p>روی هر خدمت بزنید تا ساعت‌های خالی‌اش را ببینید.</p>
+    <p class="chips" id="finder-tabs" hidden>
+      <button class="chip" type="button" aria-pressed="true" data-category=""><span>همه <small>@Fa.Digits(site.Services.Count)</small></span></button>
+      @foreach (var c in site.Categories)
+      {
+        <button class="chip" type="button" aria-pressed="false" data-category="@c"><span>@c <small>@Fa.Digits(site.Services.Count(s => s.Category == c))</small></span></button>
+      }
+    </p>
+    <ul>
+      @foreach (var s in site.Services)
+      {
+        <li data-category="@s.Category"><a href="/booking?service=@s.Id"><i><icon name="@IconTagHelper.For(s)" /></i><b>@s.Name</b><small>@Fa.Price(s.PriceToman)</small></a></li>
+      }
+    </ul>
+  </div>
+</section>
+
+@if (works.Count > 0)
+{
+  <section class="works" aria-labelledby="works-title">
+    <p class="ghost" lang="en" aria-hidden="true">Portfolio</p>
+    <div class="section-head">
+      <div><p class="eyebrow" lang="en" aria-hidden="true">Portfolio</p><h2 id="works-title">نمونه‌کارها، <em>با قیمت</em></h2></div>
+      <a class="button" href="/gallery">گالری نمونه‌کارها<icon name="image" /></a>
+    </div>
+    <ul class="strip" tabindex="0" aria-label="نمونه‌کارها">
+      @foreach (var (photo, i) in works.Select((p, i) => (p, i)))
+      {
+        <li><a href="@(photo.Service is null ? "/gallery" : $"/booking?service={photo.Service.Id}")">
+          <figure><picture-of photo="photo" sizes="(max-width: 860px) 62vw, 21vw" /></figure>
+          <b>@photo.Title<span class="number" aria-hidden="true">@((i + 1).ToString("00"))</span></b>
+          @if (photo.Service is not null)
+          {
+            <span class="tags"><span>@photo.Service.Name</span><span>@Fa.Price(photo.Service.PriceToman)</span></span>
+          }
+        </a></li>
+      }
+    </ul>
+  </section>
+}
+
+@if (site.Team.Count > 0)
+{
+  <section class="team" aria-labelledby="team-title">
+    <div class="team-card">
+      <p class="eyebrow" lang="en" aria-hidden="true">Our team</p>
+      <h2 id="team-title">با چه کسی نوبت می‌گیرید؟</h2>
+      <p>هر نفر را با کارهایش و اولین وقت خالی‌اش ببینید.</p>
+      <a class="button dark" href="/about">ساعت کار هر نفر<icon name="arrow" /></a>
+    </div>
+    <ul>
+      @foreach (var person in site.Team)
+      {
+        <li>
+          <div class="person">
+            @if (site.Of(person) is { } portrait)
+            {
+              <picture-of photo="portrait" sizes="64px" />
+            }
+            else
+            {
+              <i aria-hidden="true">@person.Name[..1]</i>
+            }
+            <div><h3>@person.Name</h3><p>@person.Title</p></div>
+          </div>
+          <p class="tags">@foreach (var s in site.Services.Where(s => person.Services.Any(x => x.Id == s.Id))){<span>@s.Name</span>}</p>
+          @if (Model.Next.TryGetValue(person.Id, out var next))
+          {
+            <a class="next" href="/booking?service=@next.ServiceId&person=@person.Id&at=@next.StartsAt.ToString("yyyy-MM-ddTHH:mm")"><span><small>اولین وقت خالی</small>@Fa.Near(DateOnly.FromDateTime(next.StartsAt), today)، @Fa.Digits(next.StartsAt.ToString("HH:mm"))</span><icon name="arrow" /></a>
+          }
+        </li>
+      }
+    </ul>
+  </section>
+}
+
+<section class="ask" aria-labelledby="ask-title">
+  <div>
+    <p class="ghost" lang="en" aria-hidden="true">FAQ</p>
+    <p class="eyebrow" lang="en" aria-hidden="true">Questions</p>
+    <h2 id="ask-title">سؤال‌های <em>پرتکرار</em></h2>
+    <p>جواب سؤالتان اینجا نبود؟ زنگ بزنید.</p>
+    <p class="actions"><a class="button" href="tel:@site.Dial"><span class="ltr">@Fa.Digits(salon.Phone)</span><icon name="phone" /></a></p>
+  </div>
+  <partial name="_Faq" />
+</section>
+
+<nav class="doors" aria-label="ادامه‌ی مسیر">
+  @{
+      (string Href, string Latin, string Title, string Text)[] doors =
+      [
+          ("/services", "Services", "خدمات و قیمت‌ها", "همه‌ی خدمت‌ها با قیمت و زمانشان"),
+          ("/gallery", "Gallery", "گالری نمونه‌کارها", "مو، میکاپ، ناخن و پوست"),
+          ("/my-booking", "My visit", "نوبت من", "دیدن یا لغو نوبت با کد پیگیری")
+      ];
+      var backs = site.Gallery.Where(p => p.Width > p.Height).Take(3).ToList();
+  }
+  @foreach (var (d, i) in doors.Select((d, i) => (d, i)))
+  {
+    <a href="@d.Href">
+      @if (i < backs.Count)
+      {
+        <picture-of photo="backs[i]" sizes="(max-width: 860px) 92vw, 26vw" />
+      }
+      <span class="number" aria-hidden="true">@((i + 1).ToString("00"))</span>
+      <span class="door-words"><small lang="en" aria-hidden="true">@d.Latin</small><b>@d.Title</b>@d.Text</span>
+      <i><icon name="arrow" /></i>
+    </a>
+  }
+</nav>
+
+<section class="reach mist" aria-labelledby="reach-title">
+  <partial name="_Reach" />
+</section>

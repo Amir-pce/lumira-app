@@ -5,7 +5,8 @@ using System.Text.Json;
 namespace Lumira.Tests;
 
 /// <summary>Each test works on its own day, so they do not take each other's slots.</summary>
-public class BookingTests(SalonApp app) : IClassFixture<SalonApp>
+[Collection("salon")]
+public class BookingTests(SalonApp app)
 {
     private readonly HttpClient http = app.CreateClient();
     private static int phones;
@@ -213,5 +214,70 @@ public class BookingTests(SalonApp app) : IClassFixture<SalonApp>
         var admin = await app.AdminAsync();
         var hours = new[] { new { day = 6, start = "09:00", end = "13:00" }, new { day = 6, start = "12:00", end = "17:00" } };
         await admin.PostAsJsonAsync("/api/admin/specialists", new { name = "الف", title = "ب", sortOrder = 1, isActive = true, serviceIds = Array.Empty<int>(), hours }).Json(400);
+    }
+
+    [Fact]
+    public async Task A_panel_left_open_cannot_revive_what_the_customer_cancelled()
+    {
+        var admin = await app.AdminAsync();
+        var (service, person) = await PickAsync("براشینگ");
+        var phone = NewPhone();
+        var code = (await Book(service, person, Day(14, 11), phone).Json(201)).Text("code");
+        var id = (await admin.PostAsJsonAsync("/api/admin/search", new { query = code }).Json())[0].GetProperty("id").GetInt32();
+        await http.PostAsJsonAsync("/api/bookings/cancel", new { code, phone }).Json();
+
+        await admin.PatchAsJsonAsync($"/api/admin/appointments/{id}", new { status = "Confirmed", seen = "Pending" }).Json(409);
+        Assert.Equal("Cancelled", (await http.PostAsJsonAsync("/api/bookings/find", new { code, phone }).Json()).Text("status"));
+        await admin.PatchAsJsonAsync($"/api/admin/appointments/{id}", new { status = "Confirmed", seen = "Cancelled" }).Json(204);
+    }
+
+    [Fact]
+    public async Task Names_and_numbers_are_found_however_they_are_typed()
+    {
+        var admin = await app.AdminAsync();
+        var (service, person) = await PickAsync("براشینگ");
+        await admin.PostAsJsonAsync("/api/admin/appointments", new { serviceId = service, specialistId = person, startsAt = Day(14, 14), name = "زهرا كريمي", phone = "09351112233" }).Json(201);
+        foreach (var query in new[] { "کریمی", "كريمي", "+98 935 111 2233", "0935-111-2233", "۰۹۳۵۱۱۱۲۲۳۳" })
+            Assert.Single((await admin.PostAsJsonAsync("/api/admin/search", new { query }).Json()).EnumerateArray());
+    }
+
+    [Fact]
+    public async Task A_booking_that_runs_past_midnight_sees_the_next_day()
+    {
+        var admin = await app.AdminAsync();
+        var (service, person) = await PickAsync("بالیاژ و رنگ مو");
+        Task<HttpResponseMessage> Staff(DateTime at) => admin.PostAsJsonAsync("/api/admin/appointments", new { serviceId = service, specialistId = person, startsAt = at, name = "آخر شب", phone = NewPhone() });
+        await Staff(Day(13, 0, 30)).Json(201);
+        await Staff(Day(12, 22, 30)).Json(409);
+        await Staff(Day(12, 21, 30)).Json(201);
+    }
+
+    [Fact]
+    public async Task Asking_for_many_days_at_once_does_not_pass_the_limit_of_one_phone()
+    {
+        var (service, person) = await PickAsync("فیشیال پوست");
+        var phone = NewPhone();
+        int[] days = [0, 1, 2, 4, 5, 7, 8, 9]; // not the day off, not Friday
+        var results = await Task.WhenAll(days.Select(d => Book(service, person, Day(d, 11), phone)));
+        Assert.Equal(3, results.Count(r => r.StatusCode == HttpStatusCode.Created));
+        Assert.DoesNotContain(results, r => r.StatusCode == HttpStatusCode.InternalServerError);
+    }
+
+    [Fact]
+    public async Task Nonsense_is_refused_without_breaking_anything()
+    {
+        var admin = await app.AdminAsync();
+        var (service, person) = await PickAsync("براشینگ");
+        await Book(service, person, DateTime.MaxValue.AddMinutes(-1)).Json(400);
+        await admin.PostAsJsonAsync("/api/admin/closures", new { specialistId = 9999, startsAt = Day(1, 0), endsAt = Day(2, 0) }).Json(404);
+        await admin.PostAsJsonAsync("/api/admin/appointments", new { serviceId = service, specialistId = person, startsAt = Day(12, 11), name = "وضعیت", phone = NewPhone() }).Json(201);
+        var id = (await admin.PostAsJsonAsync("/api/admin/search", new { query = "وضعیت" }).Json())[0].GetProperty("id").GetInt32();
+        await admin.PatchAsJsonAsync($"/api/admin/appointments/{id}", new { status = 99 }).Json(400);
+
+        var settings = (await admin.GetAsync("/api/admin/settings").Json()).EnumerateObject().ToDictionary(p => p.Name, p => (object?)p.Value);
+        await admin.PutAsJsonAsync("/api/admin/settings", new Dictionary<string, object?>(settings) { ["phone"] = "ندارم" }).Json(400);
+        await admin.PutAsJsonAsync("/api/admin/settings", new Dictionary<string, object?>(settings) { ["instagram"] = "https://instagram.com/lumira.salon/?hl=fa" }).Json(204);
+        Assert.Contains("https://instagram.com/lumira.salon\"", await http.GetStringAsync("/contact"));
+        await admin.PutAsJsonAsync("/api/admin/settings", settings).Json(204);
     }
 }
