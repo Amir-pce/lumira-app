@@ -1,0 +1,96 @@
+/* Estedad carries every word; Display is for Latin letters and numerals set as ornament. */
+@font-face { font-family: Estedad; src: url(../fonts/estedad-arabic.woff2) format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFC; }
+@font-face { font-family: Estedad; src: url(../fonts/estedad-latin.woff2) format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0000-00FF, U+2000-200B, U+2012-206F, U+2212; }
+@font-face { font-family: Display; src: url(../fonts/italiana.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: Display; src: url(../fonts/bellefair.woff2) format("woff2"); font-display: swap; unicode-range: U+0030-0039; }
+
+:root {
+  --ground: #fbf7f3;
+  --paper: #fff;
+  --peach: #fdeae2;
+  --peach-deep: #f6cdbb;
+  --accent: #e44f25;      /* large letters, drawings and fields: too light for small text */
+  --action: #d2421a;      /* anything you press */
+  --word: #bf3811;        /* small coloured words */
+  --action-deep: #a93210;
+  --ink: #231f20;
+  --soft: #635a58;
+  --line: #eee1d9;
+  --edge: #95817a;        /* borders of things you can fill in */
+
+  /* States. Never used for anything else, and never without words beside them. */
+  --tint: #dcebe7;        /* confirmed */
+  --tint-deep: #a3c6be;
+  --wait: #7a5200;
+  --wait-tint: #fff0c2;
+  --danger: #a3123f;
+  --danger-tint: #f9e4ea;
+  --off: #f4ece6;
+  color-scheme: light;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 400 1rem/1.8 Estedad, Tahoma, sans-serif; }
+h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+h1, h2 { font-weight: 700; line-height: 1.5; text-wrap: balance; }
+h3 { font-size: 1.05rem; }
+a { color: inherit; text-underline-offset: .3em; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: progress; opacity: .6; }
+:focus-visible { outline: 3px solid var(--action); outline-offset: 2px; }
+.ltr { direction: ltr; unicode-bidi: isolate; }
+
+.icon { flex: none; width: 1.25em; height: 1.25em; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+/* A pill with its drawing in a disc at the far end. */
+.button { display: inline-flex; align-items: center; justify-content: center; gap: .9rem; min-height: 50px; padding: 5px 1.5rem; border: 1px solid var(--action); border-radius: 99px; background: var(--action); color: #fff; font-size: .95rem; font-weight: 700; line-height: 1.6; text-decoration: none; transition: background-color .2s, border-color .2s, color .2s, transform .2s, box-shadow .2s; }
+.button:has(.icon) { padding-inline-end: 5px; }
+.button .icon { box-sizing: border-box; width: 38px; height: 38px; padding: 10.5px; border-radius: 50%; background: #fff; color: var(--action); transition: transform .3s cubic-bezier(.2, .7, .2, 1); }
+.button:hover { background: var(--action-deep); border-color: var(--action-deep); }
+.button:hover .icon { transform: translateX(-3px); }
+.button:active { transform: scale(.97); }
+.button.quiet { background: rgb(255 255 255 / .75); border-color: #dccfc7; color: var(--ink); }
+.button.quiet .icon { background: var(--peach); }
+.button.quiet:hover { border-color: var(--action); color: var(--action); }
+.button.dark { background: var(--ink); border-color: var(--ink); }
+.button.dark .icon { background: var(--action); color: #fff; }
+.button.dark:hover { background: #000; }
+.button.small { min-height: 40px; padding: .1rem 1.1rem; font-size: .9rem; }
+.text-button { padding: .4rem 0; border: 0; background: none; color: var(--action); font-weight: 600; text-decoration: underline; text-underline-offset: .35em; }
+
+.field { display: grid; gap: .3rem; align-content: start; }
+.field > label, .field > .label { font-size: .9rem; font-weight: 600; }
+.field small { color: var(--soft); font-size: .82rem; line-height: 1.6; }
+.field input, .field select, .field textarea, .date-button { width: 100%; min-height: 46px; padding: .45rem .9rem; border: 1px solid var(--edge); border-radius: 14px; background: var(--paper); text-align: start; }
+.field textarea { min-height: 84px; resize: vertical; }
+.field input[dir=ltr] { text-align: left; }
+.form-error { min-height: 1.6em; color: var(--danger); font-weight: 600; font-size: .92rem; }
+.trap { position: absolute; inset-inline-start: -9999px; }
+
+date-field { position: relative; display: block; }
+.date-panel { position: absolute; z-index: 5; inset-block-start: calc(100% + 4px); inset-inline-start: 0; width: min(310px, 82vw); padding: .75rem; border: 1px solid var(--ink); border-radius: 10px; background: var(--paper); }
+.date-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: .5rem; font-size: .88rem; }
+.date-head button { border: 0; background: none; color: var(--action); padding: .3rem; }
+.date-grid { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: .92rem; }
+.date-grid span { color: var(--soft); }
+.date-grid button { min-height: 38px; border: 0; border-radius: 99px; background: none; padding: 0; }
+.date-grid button:hover { background: var(--peach); }
+.date-grid button[aria-pressed=true] { background: var(--action); color: #fff; }
+
+dialog { width: min(520px, calc(100vw - 1.5rem)); max-height: calc(100dvh - 1.5rem); padding: clamp(1.1rem, 4vw, 1.9rem); border: 0; border-radius: 26px; background: var(--paper); color: var(--ink); overflow: auto; }
+dialog::backdrop { background: rgb(35 31 32 / .6); }
+dialog h2 { font-size: 1.6rem; margin-bottom: .5rem; }
+[tabindex="-1"]:focus { outline: 0; } /* focused by script, only so screen readers start there */
+@media (max-width: 860px) {
+  .date-panel { position: fixed; inset: auto 1rem 1rem; width: auto; translate: none !important; box-shadow: 0 0 0 100vmax rgb(35 31 32 / .6); }
+  .date-grid button { min-height: 44px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] { animation: open .18s ease-out; }
+  @keyframes open { from { opacity: 0; transform: translateY(10px); } }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
